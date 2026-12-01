@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Chatwoot Christmas v1.0.1
+// @name         Chatwoot Christmas v1.0.2
 // @namespace    https://sparkmoth.com/
-// @version      1.0.1
+// @version      1.0.2
 // @description  Публичная версия: ёлка, награды, магазин, гирлянды и рейтинг операторов
 // @author       Will
 // @match        https://sparkmoth.com/*
@@ -422,7 +422,7 @@
   const priceText=(kind,key)=>!treeShopReady?'…':treeOwned(kind,key)?'✓ Доступно':`${treePrice(kind,key)??'?'} 🍬`;
 
   const defaults = {
-    enabled: true, snow: true, lights: true, santa: true, hudCollapsed: false,
+    enabled: true, snow: true, snowSpeed: 1, snowSize: 1, snowDensity: 1, lights: true, santa: true, hudCollapsed: false,
     countdown: true, sound: false, size: 200, x: null, bottom: 14,
     hudX: null, hudY: null, treeX: null, treeBottom: null,
     dockY: null, dockSide: 'left', shopX: null, shopY: null, leaderX: null, leaderY: null,
@@ -441,6 +441,7 @@
     else if (key === 'garlandBulbs' && Object.hasOwn(GARLAND_BULBS,value)) settings[key] = value;
     else if (['x','hudX','hudY','treeX','treeBottom','dockY','shopX','shopY','leaderX','leaderY'].includes(key) && (value === null || Number.isFinite(value))) settings[key] = value;
     else if (key === 'hudWidth' && Number.isFinite(value)) settings[key] = clamp(value, 160, 320);
+    else if (['snowSpeed','snowSize','snowDensity'].includes(key) && Number.isFinite(value)) settings[key] = Math.round(clamp(value, .5, 1.5) * 10)/10;
     else if ((key === 'size' || key === 'bottom') && Number.isFinite(value)) settings[key] = value;
   }
   settings.size = clamp(settings.size, 120, 280);
@@ -723,7 +724,9 @@
     performAction('/api/game/open',{account:Number(account),conversation:Number(conversation),chatwootHeaders})
       .then(data=>{
         if(data?.awarded){diagnostics.opened++;diagnostics.last=`Учтён диалог #${conversation} · +${data.earned||0} леденцов`;}
-        else if(data){diagnostics.last=`Диалог #${conversation} уже учтён сегодня`;}
+        else if(data){diagnostics.last=data.reason==='not_active'
+          ? `Диалог #${conversation} закрыт или неактивен — без награды`
+          : `Диалог #${conversation} уже учтён сегодня`;}
         refresh();
       });
   }
@@ -1171,11 +1174,25 @@
     #xmas-grab{cursor:grab!important;touch-action:none;user-select:none}
     #xmas-grab:active{cursor:grabbing!important}
     #xmas-main-toggle{font-weight:700}
+    .xmas-snow-controls{margin:10px 0;padding:9px;border:1px solid #ffffff24;border-radius:9px;background:#ffffff0a}
+    .xmas-snow-controls>strong{display:block;font-size:12px;margin-bottom:3px}
+    .xmas-snow-controls .xmas-hint{margin:2px 0 7px}
+    .xmas-snow-control{display:flex;justify-content:space-between;gap:7px;font-size:11px;margin:8px 0 2px}
+    .xmas-snow-control output{font-variant-numeric:tabular-nums;color:#e9fbc8;font-weight:700}
+    .xmas-snow-controls input[type="range"]{width:100%;accent-color:#b8f1e2;cursor:pointer}
+    .xmas-hud-stats-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;min-width:0}
+    .xmas-hud-stats-row .xmas-hud-stat{min-width:0;padding:6px 5px}
+    .xmas-hud-stats-row #xmas-wallet,.xmas-hud-stats-row #xmas-vote-wallet{font-size:15px;gap:2px}
+    .xmas-hud-stats-row .xmas-hud-caption{font-size:8px;overflow-wrap:anywhere}
+    .xmas-hud-stats-row .xmas-vote-star{font-size:17px}
     .xmas-hud-stat{min-width:0;padding:6px 7px;border-radius:8px;
       background:#ffffff0d;border:1px solid #b5eadd1c}
     .xmas-hud-caption{display:block;font-size:9px;line-height:1.25;color:#c1dedc;margin-bottom:3px}
     #xmas-wallet{display:flex;align-items:center;gap:4px;min-height:22px;font-size:18px;font-weight:900;
       color:#fff9d9;font-variant-numeric:tabular-nums;overflow:hidden}
+    #xmas-vote-wallet{display:flex;align-items:center;gap:5px;min-height:22px;font-size:18px;
+      font-weight:900;color:#fff9d9;font-variant-numeric:tabular-nums}
+    .xmas-vote-star{font-size:21px;color:#ffcf57;line-height:1}
     .xmas-hud-value{font-size:16px;font-weight:800;line-height:1.1;color:#f2fff9;font-variant-numeric:tabular-nums}
     .xmas-hud-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;min-width:0}
     .xmas-hud-actions button{display:block;min-width:0;overflow:hidden;
@@ -1695,6 +1712,43 @@
     .xmas-loading-spinner{width:11px;height:11px;flex:none;border:2px solid var(--x-border);
       border-top-color:var(--x-accent);border-radius:50%;animation:xmas-loading-spin .8s linear infinite}
     @keyframes xmas-loading-spin{to{transform:rotate(360deg)}}
+    /* v1.0.2: palette alignment for the new snow controls and rating counter.
+       Reuse the existing Chatwoot light/dark tokens; no independent green skin. */
+    #xmas-panel .xmas-snow-controls{
+      background:var(--x-bg-muted);border:1px solid var(--x-border);
+      color:var(--x-fg);border-radius:9px;padding:10px;margin:10px 0 12px;
+      box-shadow:none}
+    #xmas-panel .xmas-snow-controls>strong{color:var(--x-fg);font-weight:700}
+    #xmas-panel .xmas-snow-controls .xmas-hint{color:var(--x-muted);opacity:1}
+    #xmas-panel .xmas-snow-control{color:var(--x-fg);align-items:center;margin-top:11px}
+    #xmas-panel .xmas-snow-control output{
+      background:var(--x-accent-soft);color:var(--x-accent-fg);
+      border:1px solid var(--x-border);border-radius:6px;
+      padding:2px 6px;min-width:42px;text-align:center;font-size:11px;
+      font-weight:700;font-variant-numeric:tabular-nums}
+    #xmas-panel .xmas-snow-controls input[type="range"],
+    #xmas-panel #xmas-size{
+      display:block;width:100%;min-width:0;height:20px;padding:0;
+      background:transparent;accent-color:var(--x-accent);
+      color:var(--x-accent);cursor:pointer;outline-offset:2px}
+    #xmas-panel .xmas-snow-controls input[type="range"]:focus-visible,
+    #xmas-panel #xmas-size:focus-visible{outline:2px solid var(--x-accent)}
+    #xmas-panel .xmas-snow-controls input[type="range"]:disabled{
+      opacity:.45;cursor:not-allowed}
+    #xmas-panel input[type="checkbox"]{accent-color:var(--x-accent)}
+    #xmas-hud .xmas-hud-stats-row{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;min-width:0}
+    #xmas-hud .xmas-hud-stats-row .xmas-hud-stat{
+      min-width:0;background:var(--x-bg-muted);border:1px solid var(--x-border);
+      color:var(--x-fg);box-shadow:none}
+    #xmas-hud .xmas-hud-stats-row .xmas-hud-caption{
+      color:var(--x-muted);overflow-wrap:anywhere}
+    #xmas-hud #xmas-vote-wallet,#xmas-hud #xmas-wallet{color:var(--x-fg)}
+    #xmas-hud .xmas-vote-star{color:var(--x-accent);text-shadow:none}
+    #xmas-hud #xmas-vote-count{color:var(--x-fg);font-variant-numeric:tabular-nums}
+    @media (forced-colors:active){
+      #xmas-panel .xmas-snow-control output{forced-color-adjust:auto}
+      #xmas-hud .xmas-vote-star{color:CanvasText}}
     @media (prefers-reduced-motion:reduce){.xmas-loading-spinner{animation:none}}
 
 `;
@@ -1865,7 +1919,7 @@
     snowCanvas.width = Math.round(snowW * dpr);
     snowCanvas.height = Math.round(snowH * dpr);
     snowCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    flakes = Array.from({ length: clamp(Math.round(snowW * snowH / (lowPower ? 42000 : 27000)), lowPower ? 12 : 20, lowPower ? 36 : 65) }, () => ({
+    flakes = Array.from({ length: clamp(Math.round(snowW * snowH / (lowPower ? 42000 : 27000) * settings.snowDensity), lowPower ? 6 : 10, lowPower ? 54 : 98) }, () => ({
       x: Math.random() * snowW, y: Math.random() * snowH,
       r: .62 + Math.random() * 1.7, speed: .3 + Math.random() * .8,
       drift: Math.random() * 6.28, opacity: .42 + Math.random() * .47
@@ -1880,12 +1934,12 @@
       lastSnowFrame = time;
       snowCtx.clearRect(0, 0, snowW, snowH);
       for (const f of flakes) {
-        f.y += f.speed * delta;
+        f.y += f.speed * settings.snowSpeed * delta;
         f.drift += .01 * delta;
-        f.x += Math.sin(f.drift) * .25 * delta;
+        f.x += Math.sin(f.drift) * .25 * settings.snowSpeed * delta;
         if (f.y > snowH + 10) { f.y = -8; f.x = Math.random() * snowW; }
         snowCtx.beginPath();
-        snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        snowCtx.arc(f.x, f.y, f.r * settings.snowSize, 0, Math.PI * 2);
         // Slightly cooler tint keeps flakes legible against Chatwoot's white UI.
         snowCtx.fillStyle = host?.dataset.cwTheme === 'dark'
           ? `rgba(240,247,255,${f.opacity})`
@@ -2774,6 +2828,11 @@
     panel.hidden = !panelOpen;
     shadow.getElementById('xmas-size-label').textContent = `${settings.size} px`;
     shadow.getElementById('xmas-size').value = String(settings.size);
+    for(const key of ['snowSpeed','snowSize','snowDensity']){
+      const input=shadow.getElementById(`xmas-${key}`),label=shadow.getElementById(`xmas-${key}-label`);
+      if(input)input.value=String(settings[key]);
+      if(label)label.textContent=`${Math.round(settings[key]*100)}%`;
+    }
     shadow.querySelectorAll('input[data-setting]').forEach(input => {
       if(input.dataset.setting==='santa'){
         input.closest('label').hidden=!featureFlags.santa;
@@ -3000,6 +3059,21 @@
     svg.setAttribute('aria-label','Ёлка '+String(profile.name||''));
     return svg;
   }
+  let lastVoteFetch=0, voteFetchInFlight=false;
+  function updateMyTreeVotes(data){
+    if(!shadow||!data||!Array.isArray(data.players))return;
+    const player=data.players.find(p=>Number(p.id)===Number(data.myId));
+    const counter=shadow.getElementById('xmas-vote-count');
+    if(counter)counter.textContent=String(player?.votes??0);
+    lastVoteFetch=Date.now();
+  }
+  async function refreshMyTreeVotes(){
+    if(!shadow||!operatorToken||voteFetchInFlight||document.hidden||Date.now()-lastVoteFetch<120000)return;
+    voteFetchInFlight=true;
+    try{updateMyTreeVotes(await apiRequest('/api/game/leaderboard'));}
+    catch(e){lastVoteFetch=Date.now()-60000;}
+    finally{voteFetchInFlight=false;}
+  }
   async function openLeaderboard(){
     if(!operatorToken && !(await autoConnect(true))){showToast('Нужен вход в Chatwoot');return;}
     const box=shadow.getElementById('xmas-leaderboard');
@@ -3013,6 +3087,7 @@
     shadow.getElementById('xmas-leader-info').textContent='Загружаем рейтинги…';
     try{
       leaderboardData=await apiRequest('/api/game/leaderboard');
+      updateMyTreeVotes(leaderboardData);
       leaderboardSelection=null;
       renderLeaderboard();
     }catch(e){shadow.getElementById('xmas-leader-info').textContent='Ошибка: '+e.message;}
@@ -3092,6 +3167,7 @@
     try{
       await apiRequest('/api/game/leaderboard/vote','POST',{targetId:id});
       leaderboardData=await apiRequest('/api/game/leaderboard');
+      updateMyTreeVotes(leaderboardData);
       renderLeaderboard();viewLeaderboardTree(id);
     }catch(e){syncVoteButton();shadow.getElementById('xmas-leader-vote-note').textContent=e.message;}
   }
@@ -3128,9 +3204,15 @@
           <div id="xmas-gift-progress" role="progressbar" aria-label="Прогресс до награды">
             <div class="xmas-hud-meter"><span id="xmas-progress-fill"></span></div>
           </div>
-          <div class="xmas-hud-stat">
-            <span class="xmas-hud-caption">Баланс леденцов</span>
-            <span id="xmas-wallet" title="Баланс: леденцы"><i class="fa-regular fa-candy-cane xmas-candy-fa" aria-hidden="true"></i>${CANDY_SVG}<span id="xmas-balance">0</span></span>
+          <div class="xmas-hud-stats-row">
+            <div class="xmas-hud-stat">
+              <span class="xmas-hud-caption">Баланс леденцов</span>
+              <span id="xmas-wallet" title="Баланс: леденцы"><i class="fa-regular fa-candy-cane xmas-candy-fa" aria-hidden="true"></i>${CANDY_SVG}<span id="xmas-balance">0</span></span>
+            </div>
+            <div class="xmas-hud-stat" id="xmas-hud-votes" title="Голоса за вашу ёлку из рейтинга">
+              <span class="xmas-hud-caption">Оценки ёлки</span>
+              <span id="xmas-vote-wallet"><span class="xmas-vote-star" aria-hidden="true">★</span><span id="xmas-vote-count">—</span></span>
+            </div>
           </div>
           <div class="xmas-hud-stat">
             <span class="xmas-hud-caption">Открытые диалоги</span>
@@ -3253,7 +3335,7 @@
         </div>
       </section>
       <div id="xmas-panel" hidden>
-        <div class="xmas-top"><strong>🎄 Chatwoot Christmas v7.8.8</strong><button id="xmas-close" title="Закрыть">×</button></div>
+        <div class="xmas-top"><strong>🎄 Chatwoot Christmas v1.0.2</strong><button id="xmas-close" title="Закрыть">×</button></div>
         ${[
           ['enabled', 'Показать ёлку'],
           ['snow', 'Падающий снег ❄️'],
@@ -3262,6 +3344,16 @@
           ['countdown', 'До Нового года ⏳'],
           ['sound', 'Звук (вручную) 🔔']
         ].map(([key, label]) => `<label class="xmas-row"><span>${label}</span><input data-setting="${key}" type="checkbox"></label>`).join('')}
+        <div class="xmas-snow-controls">
+          <strong>❄️ Снегопад</strong>
+          <p class="xmas-hint">Настройки работают только при включённом снегопаде в системе.</p>
+          ${[['snowSpeed','Скорость'],['snowSize','Размер снежинок'],['snowDensity','Количество снежинок']].map(([key,label])=>`
+            <label class="xmas-snow-control" for="xmas-${key}">
+              <span>${label}</span><output id="xmas-${key}-label">100%</output>
+            </label>
+            <input id="xmas-${key}" data-snow-adjust="${key}" type="range" min="0.5" max="1.5" step="0.1" value="1">
+          `).join('')}
+        </div>
         <div class="xmas-row"><span>Размер ёлочки</span><strong id="xmas-size-label"></strong></div>
         <input id="xmas-size" type="range" min="120" max="280" step="10">
         <div class="xmas-panel-actions">
@@ -3472,6 +3564,16 @@
         if(input.dataset.setting==='snow'||input.dataset.setting==='lights')persistTreeProfile(true);
       });
     });
+    for(const input of shadow.querySelectorAll('input[data-snow-adjust]')){
+      input.addEventListener('input',()=>{
+        const key=input.dataset.snowAdjust;
+        settings[key]=Math.round(clamp(Number(input.value),.5,1.5)*10)/10;
+        const label=shadow.getElementById(`xmas-${key}-label`);
+        if(label)label.textContent=`${Math.round(settings[key]*100)}%`;
+        save();
+        if(key==='snowDensity')resizeSnow();
+      });
+    }
     shadow.getElementById('xmas-size').addEventListener('input', event => {
       settings.size = clamp(Number(event.target.value), 120, 280);
       save(); updateUI();
@@ -3850,6 +3952,93 @@
         border-color:var(--x-border)}
       #xmas-admin-root .admin-preview-positive{background:#156647;border-color:#4dcb8b;color:#ffffff}
       #xmas-admin-root .admin-preview-negative{background:#8c3042;border-color:#e66b83;color:#ffffff}
+
+      /* v1.0.2 UI refresh: operator settings, uses the existing server endpoint. */
+      #xmas-admin-root .xa-editor{border:1px solid var(--x-border);background:var(--x-bg-secondary);border-radius:13px;margin-top:15px;overflow:hidden}
+      #xmas-admin-root .xa-editor-heading{padding:17px 18px 12px;display:flex;align-items:start;justify-content:space-between;gap:12px}
+      #xmas-admin-root .xa-editor-heading strong{font-size:16px;letter-spacing:-.015em}
+      #xmas-admin-root .xa-editor-heading p{margin:4px 0 0}
+      #xmas-admin-root .xa-editor-tag{white-space:nowrap;color:var(--x-muted);background:var(--x-bg-muted);border:1px solid var(--x-border);padding:4px 9px;border-radius:20px;font-size:11px}
+      #xmas-admin-root .xa-editor-tag.has-changes{background:var(--x-accent-soft);color:var(--x-accent-fg)}
+      #xmas-admin-root .xa-editor-tabs{display:flex;gap:5px;overflow:auto;padding:0 12px 10px;scrollbar-width:thin}
+      #xmas-admin-root .xa-editor-tabs button{padding:8px 10px;font-size:11px;white-space:nowrap;border:1px solid transparent;background:transparent;color:var(--x-muted);font-weight:650}
+      #xmas-admin-root .xa-editor-tabs button.is-active{background:var(--x-accent-soft);color:var(--x-accent-fg);border-color:var(--x-border)}
+      #xmas-admin-root .xa-editor-body{padding:17px 18px 19px;background:var(--x-bg);border-top:1px solid var(--x-border)}
+      #xmas-admin-root .xa-editor-pane[hidden]{display:none!important}
+      #xmas-admin-root .xa-editor-pane h3{font-size:14px;margin:0 0 5px}
+      #xmas-admin-root .xa-editor-pane p{margin:0 0 12px}
+      #xmas-admin-root .xa-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px 16px}
+      #xmas-admin-root .xa-form-grid label{margin:0;min-width:0;font-weight:550}
+      #xmas-admin-root .xa-form-grid input{margin-top:6px}
+      #xmas-admin-root .xa-inventory-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+      #xmas-admin-root .xa-inventory-row{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--x-border);background:var(--x-bg-muted);border-radius:10px;min-width:0}
+      #xmas-admin-root .xa-inventory-row .xa-inv-label{flex:1;min-width:0;font-size:12px;font-weight:550}
+      #xmas-admin-root .xa-inventory-row input{width:84px!important;flex:0 0 84px;margin:0;padding:7px 8px;text-align:center}
+      #xmas-admin-root .xa-json-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 15px}
+      #xmas-admin-root .xa-json-grid label{margin:0;font-weight:600;min-width:0}
+      #xmas-admin-root .xa-json-grid textarea,#xmas-admin-root .xa-raw-details textarea{display:block;width:100%;margin-top:7px;resize:vertical;min-height:110px;box-sizing:border-box;background:var(--x-field);border:1px solid var(--x-border);border-radius:9px;padding:9px;color:var(--x-fg);font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+      #xmas-admin-root .xa-raw-details{margin-top:16px;color:var(--x-muted);font-size:12px}
+      #xmas-admin-root .xa-raw-details summary{cursor:pointer}
+      #xmas-admin-root .xa-visual-group{border:1px solid var(--x-border);border-radius:12px;padding:14px;margin:12px 0;background:var(--x-bg-muted)}
+      #xmas-admin-root .xa-visual-group>strong{display:block;margin-bottom:10px;font-size:13px}
+      #xmas-admin-root .xa-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+      #xmas-admin-root .xa-section-head strong{font-size:13px}
+      #xmas-admin-root .xa-section-head span{font-size:11px;color:var(--x-muted)}
+      #xmas-admin-root .xa-section-head button{white-space:nowrap}
+      #xmas-admin-root .xa-visual-list{display:grid;gap:8px}
+      #xmas-admin-root .xa-visual-row{display:grid;grid-template-columns:minmax(140px,1fr) minmax(65px,85px) minmax(65px,85px) auto;align-items:end;gap:8px;padding:10px;background:var(--x-bg);border:1px solid var(--x-border);border-radius:10px}
+      #xmas-admin-root .xa-visual-row label,#xmas-admin-root .xa-visual-controls label{margin:0;min-width:0;font-size:11px;font-weight:600}
+      #xmas-admin-root .xa-visual-row input,#xmas-admin-root .xa-visual-row select,#xmas-admin-root .xa-visual-controls input,#xmas-admin-root .xa-visual-controls select{width:100%;min-width:0;margin-top:5px;box-sizing:border-box}
+      #xmas-admin-root .xa-remove{color:#dc657a;border-color:#dc657a;min-width:34px}
+      #xmas-admin-root .xa-visual-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #xmas-admin-root .xa-owned-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+      #xmas-admin-root .xa-owned-group{padding:10px;border:1px solid var(--x-border);border-radius:9px;background:var(--x-bg)}
+      #xmas-admin-root .xa-owned-group>strong{display:block;margin-bottom:7px;font-size:12px}
+      #xmas-admin-root .xa-owned-choice{display:flex;gap:7px;align-items:center;margin:7px 0;font-size:12px;cursor:pointer}
+      #xmas-admin-root .xa-owned-choice input{width:auto!important;margin:0!important}
+      #xmas-admin-root .xa-visual-hint{font-size:11px;color:var(--x-muted);margin-top:8px}
+      #xmas-admin-root .xa-editor-warning{margin:12px 18px;border-radius:9px;padding:10px;background:rgba(255,163,86,.11);font-size:12px;color:var(--x-text)}
+      #xmas-admin-root .xa-empty{grid-column:1/-1;text-align:center;padding:24px 12px;border:1px dashed var(--x-border);color:var(--x-muted);border-radius:12px;background:var(--x-bg)}
+      #xmas-admin-root .xa-inventory-actions{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:12px 0}
+      #xmas-admin-root .xa-inventory-actions label{flex:1;min-width:180px;font-size:12px}
+      #xmas-admin-root .xa-inventory-actions select{width:100%;margin-top:5px}
+      #xmas-admin-root .xa-style-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px;margin-top:12px}
+      #xmas-admin-root .xa-style-card{display:flex;align-items:center;flex-direction:column;gap:5px;border:1px solid var(--x-border);background:var(--x-bg);border-radius:12px;padding:9px;min-width:0;cursor:pointer}
+      #xmas-admin-root .xa-style-card.is-selected{border:2px solid #3189ee;background:rgba(48,139,237,.08)}
+      #xmas-admin-root .xa-style-card strong{font-size:12px}
+      #xmas-admin-root .xa-style-mark{font-size:10px;color:var(--x-muted)}
+      #xmas-admin-root .xa-style-card.is-selected .xa-style-mark{color:#3189ee}
+      #xmas-admin-root .xa-sandbox{display:grid;grid-template-columns:minmax(250px,1.5fr) minmax(180px,1fr);gap:15px;margin:15px 0}
+      #xmas-admin-root .xa-sandbox-main,#xmas-admin-root .xa-sandbox-side{padding:15px;border-radius:14px;background:var(--x-bg-muted);border:1px solid var(--x-border)}
+      #xmas-admin-root .xa-sandbox-title{font-weight:700;margin-bottom:8px}
+      #xmas-admin-root .xa-sandbox-title span{display:block;color:var(--x-muted);font-size:11px;font-weight:400}
+      #xmas-admin-root .xa-sandbox-tree{width:100%;max-width:450px;margin:0 auto;overflow:hidden}
+      #xmas-admin-root .xa-sandbox-side>strong{font-size:13px}
+      #xmas-admin-root .xa-sandbox-garland-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0;padding:12px;border:1px solid var(--x-border);border-radius:11px;background:var(--x-bg)}
+      #xmas-admin-root .xa-sandbox-garland-tools label{font-size:11px;color:var(--x-muted)}
+      #xmas-admin-root .xa-sandbox-garland-tools select{width:100%;margin-top:7px;min-height:38px;
+        padding:8px 32px 8px 11px;border:1px solid var(--x-border);border-radius:10px;
+        background-color:var(--x-bg);color:var(--x-text);font:inherit;font-size:12px;
+        cursor:pointer;appearance:none;-webkit-appearance:none;
+        background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b9aa8' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat:no-repeat;background-position:right 10px center}
+      #xmas-admin-root .xa-sandbox-garland-tools select:focus-visible{outline:2px solid #3189ee;outline-offset:2px}
+      #xmas-admin-root .xa-sandbox-garland-tools select option{background:var(--x-bg);color:var(--x-text)}
+      #xmas-admin-root .xa-sandbox-garland-tools button{border-radius:9px;min-height:35px}
+      #xmas-admin-root .xa-sandbox-garland-tools button,#xmas-admin-root .xa-sandbox-garland-tools small{grid-column:1/-1}
+      #xmas-admin-root .xa-sandbox-wire-handles circle{filter:drop-shadow(0 1px 2px #0007)}
+      #xmas-admin-root .xa-sandbox-gifts{text-align:center;font-size:12px;color:var(--x-muted);margin-top:8px}
+      #xmas-admin-root #xa-sandbox-stock{display:grid;gap:7px;margin-top:10px}
+      #xmas-admin-root .xa-stock-item{display:block;width:100%;text-align:left;border-radius:8px;background:var(--x-bg)}
+      @media(max-width:760px){#xmas-admin-root .xa-sandbox{grid-template-columns:1fr}}
+      #xmas-admin-root textarea[hidden]{display:none!important}
+      @media(max-width:640px){#xmas-admin-root .xa-owned-editor,#xmas-admin-root .xa-visual-controls{grid-template-columns:1fr}#xmas-admin-root .xa-visual-row{grid-template-columns:minmax(0,1fr) 65px 65px auto;gap:5px;padding:7px}}
+      #xmas-admin-root .xa-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--x-border);padding:12px 18px}
+      #xmas-admin-root .xa-editor-footer .admin-muted{flex:1;min-width:180px}
+      #xmas-admin-root .xa-editor-actions{display:flex;gap:8px}
+      #xmas-admin-root .xa-editor-actions button{white-space:nowrap}
+      @media(max-width:740px){#xmas-admin-root .xa-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#xmas-admin-root .xa-json-grid{grid-template-columns:1fr}}
+      @media(max-width:470px){#xmas-admin-root .xa-editor-heading{flex-direction:column}#xmas-admin-root .xa-form-grid,#xmas-admin-root .xa-inventory-editor{grid-template-columns:1fr}#xmas-admin-root .xa-editor-actions{width:100%}#xmas-admin-root .xa-editor-actions button{flex:1}}
     `;
     shadow.appendChild(style);
 
@@ -3915,6 +4104,80 @@
                 <button class="admin-primary" id="xa-grant" type="button">+ Выдать баланс</button>
               </div>
               <p class="admin-muted">Выдача изменяет баланс на сервере и записывается в журнал операций.</p>
+              <div class="xa-editor" id="xa-editor">
+                <div class="xa-editor-heading">
+                  <div><strong>Настройки профиля</strong><p class="admin-muted">Управление игровыми данными · имя и Chatwoot ID защищены</p></div>
+                  <span class="xa-editor-tag" id="xa-editor-tag">Без изменений</span>
+                </div>
+                <div class="xa-editor-tabs" role="tablist" aria-label="Редактор профиля">
+                  <button class="xa-edit-tab is-active" data-edit-tab="stats" type="button">🍬 Баланс и прогресс</button>
+                  <button class="xa-edit-tab" data-edit-tab="inventory" type="button">🎄 Игрушки</button>
+                  <button class="xa-edit-tab" data-edit-tab="items" type="button">🎁 Размещение</button>
+                  <button class="xa-edit-tab" data-edit-tab="advanced" type="button">⚙️ Оформление</button>
+                </div>
+                <div class="xa-editor-body">
+                  <div class="xa-editor-pane" data-edit-pane="stats">
+                    <h3>Игровые показатели</h3>
+                    <p class="admin-muted">Устанавливай точные значения — изменения вступят в силу после сохранения.</p>
+                    <div class="xa-form-grid">
+                      <label>🍬 Баланс<input id="xa-edit-balance" type="number" min="0" max="10000000" step="1"></label>
+                      <label>💬 Всего диалогов<input id="xa-edit-total" type="number" min="0" max="10000000" step="1"></label>
+                      <label>🛍 Покупки<input id="xa-edit-purchases" type="number" min="0" max="10000000" step="1"></label>
+                      <label>🎯 Прогресс серии<input id="xa-edit-progress" type="number" min="0" max="99" step="1"></label>
+                      <label>🏁 Цель серии<input id="xa-edit-target" type="number" min="2" max="100" step="1"></label>
+                      <label>🔢 Следующий ID подарка<input id="xa-edit-nextDropId" type="number" min="1" step="1"></label>
+                    </div>
+                  </div>
+                  <div class="xa-editor-pane" data-edit-pane="inventory" hidden>
+                    <h3>Игрушки в инвентаре</h3>
+                    <p class="admin-muted">Укажи количество каждой игрушки. Остальные данные игрока сохраняются без изменений.</p>
+                    <div class="xa-inventory-actions"><label>Добавить игрушку <select id="xa-inventory-type"></select></label><button id="xa-inventory-add" type="button">+ Добавить в инвентарь</button></div>
+                    <div id="xa-inventory-editor" class="xa-inventory-editor"></div>
+                    <textarea id="xa-edit-inventory" hidden aria-hidden="true"></textarea>
+                  </div>
+                  <div class="xa-editor-pane" data-edit-pane="items" hidden>
+                    <h3>Размещённые предметы и подарки</h3>
+                    <p class="admin-muted">Добавляй, перемещай или удаляй предметы. Размещение проверит сервер.</p>
+                    <div class="xa-sandbox">
+                      <div class="xa-sandbox-main"><div class="xa-sandbox-title">🎄 Ёлка оператора <span>Перетаскивай игрушки мышью</span></div><div id="xa-sandbox-tree" class="xa-sandbox-tree"></div></div>
+                      <div class="xa-sandbox-side"><strong>Инструменты Sandbox</strong><p class="admin-muted">Администратор размещает любые предметы, независимо от инвентаря игрока. Сохранение — общей кнопкой снизу.</p>
+                        <div class="xa-sandbox-garland-tools">
+                          <label>Лента <select id="xa-sandbox-wire-color"></select></label><label>Лампочки <select id="xa-sandbox-bulb-color"></select></label>
+                          <button id="xa-sandbox-wire-add" type="button">+ Добавить ленту</button>
+                          <button id="xa-sandbox-bulb-add" type="button">+ Добавить лампочку</button>
+                          <button id="xa-sandbox-wire-remove" type="button">− Убрать последнюю ленту</button>
+                          <button id="xa-sandbox-bulb-remove" type="button">− Убрать лампочку</button>
+                          <button id="xa-sandbox-wire-clear" type="button">Убрать все гирлянды</button>
+                          <small class="admin-muted" id="xa-sandbox-garland-count"></small>
+                          <small class="admin-muted">Перетаскивай круглые маркеры лент на ёлке. Лампочки автоматически следуют за лентой.</small>
+                        </div>
+                        <strong style="display:block;margin-top:14px">Украшения</strong><p class="admin-muted">Каталог доступен без ограничений. Счётчики показывают имеющиеся в инвентаре.</p><div id="xa-sandbox-stock"></div>
+                      </div>
+                    </div>
+                    <div class="xa-visual-group"><div class="xa-section-head"><strong>🎄 На ёлке <span id="xa-placed-count"></span></strong><button type="button" id="xa-placed-add">+ Игрушка</button></div><div id="xa-placed-editor" class="xa-visual-list"></div></div>
+                    <div class="xa-visual-group"><div class="xa-section-head"><strong>🎁 Ожидающие подарки <span id="xa-pending-count"></span></strong><button type="button" id="xa-pending-add">+ Подарок</button></div><div id="xa-pending-editor" class="xa-visual-list"></div></div>
+                    <textarea id="xa-edit-placed" hidden aria-hidden="true"></textarea>
+                    <textarea id="xa-edit-pending" hidden aria-hidden="true"></textarea>
+                  </div>
+                  <div class="xa-editor-pane" data-edit-pane="advanced" hidden>
+                    <h3>Оформление и настройки</h3>
+                    <p class="admin-muted">Выбери форму и цвет ёлки. Необходимые права сохранятся автоматически.</p>
+                    <div class="xa-visual-group"><strong>🌲 Стили ёлки</strong><div id="xa-style-cards" class="xa-style-cards"></div></div>
+                    <div class="xa-visual-group"><strong>🎨 Цвета хвои</strong><div id="xa-color-cards" class="xa-style-cards"></div></div>
+
+                    <textarea id="xa-edit-tree" hidden aria-hidden="true"></textarea><textarea id="xa-edit-owned" hidden aria-hidden="true"></textarea>
+                    <textarea id="xa-edit-credits" hidden aria-hidden="true"></textarea><textarea id="xa-edit-preferences" hidden aria-hidden="true"></textarea>
+                  </div>
+                </div>
+                <p id="xa-editor-warning" class="xa-editor-warning" hidden></p>
+                <div class="xa-editor-footer">
+                  <span class="admin-muted" id="xa-edit-stats">История открытий и голоса не изменяются.</span>
+                  <div class="xa-editor-actions">
+                    <button id="xa-edit-reload" type="button">↶ Отменить</button>
+                    <button id="xa-edit-save" class="admin-primary" type="button" disabled>💾 Сохранить изменения</button>
+                  </div>
+                </div>
+              </div>
               <div class="admin-actions" style="border-top:1px solid var(--x-border);padding-top:12px;margin-top:12px">
                 <button id="xa-player-reset" type="button" style="background:#813045;color:white;border-color:#be5264">⟲ Полностью обнулить игрока</button>
               </div>
@@ -4279,12 +4542,400 @@
     }
     // Admin inventory viewer and audited candy grants; only verified server state is shown.
     let inspectedOperatorId=null;
+    let xaEditorSnapshot='';
+    const xaEditorFields=['balance','total','purchases','progress','target','nextDropId','inventory','placed','pending','tree','owned','credits','preferences'];
+    function xaEditorValues(){return JSON.stringify(xaEditorFields.map(k=>get('xa-edit-'+k).value));}
+    function xaEditorDirty(){
+      const dirty=!!inspectedOperatorId && xaEditorValues()!==xaEditorSnapshot;
+      get('xa-edit-save').disabled=!dirty;
+      get('xa-editor-tag').textContent=dirty?'Есть несохранённые изменения':'Без изменений';
+      get('xa-editor-tag').classList.toggle('has-changes',dirty);
+    }
+    function xaInventoryRender(){
+      const wrap=get('xa-inventory-editor');wrap.replaceChildren();
+      let inventory;
+      try{inventory=JSON.parse(get('xa-edit-inventory').value)}catch{return;}
+      if(!inventory||Array.isArray(inventory)||typeof inventory!=='object')return;
+      const available=Object.entries(COLORS).filter(([type])=>Number(inventory[type]||0)>0);
+      if(!available.length){wrap.append(xaEl('div','Нет игрушек в инвентаре','xa-empty'));return;}
+      for(const [type,info] of available){
+        const cell=document.createElement('div');cell.className='xa-inventory-row';
+        cell.append(createFAIcon(type));
+        const caption=document.createElement('span');caption.className='xa-inv-label';caption.textContent=info.label;
+        const inp=document.createElement('input');inp.type='number';inp.min='0';inp.max='100000';inp.step='1';inp.value=String(inventory[type]||0);
+        inp.setAttribute('aria-label',info.label);
+        inp.addEventListener('input',()=>{
+          const next=Number(inp.value);
+          if(inp.value.trim() && Number.isSafeInteger(next) && next>=0 && next<=100000){
+            try{
+              const value=JSON.parse(get('xa-edit-inventory').value);
+              value[type]=next;
+              get('xa-edit-inventory').value=JSON.stringify(value,null,2);
+            }catch{}
+          }
+          xaEditorDirty();xaDrawSandbox();
+        });
+        cell.append(caption,inp);wrap.append(cell);
+      }
+    }
+    // The textareas are internal serialization only: every editable game field has a visual control.
+    // The database may omit empty purchases; never call .includes on missing lists.
+    // Preserve the server's exact editable shape even for a newly-created operator.
+    function xaNormalize(key, source){
+      const obj=source&&typeof source==='object'&&!Array.isArray(source)?source:{};
+      if(key==='owned'){
+        // /state returns DB rows [{kind,item_key}], while the UI needs grouped arrays.
+        const groups={style:[],color:[],wire:[],bulbs:[]};
+        const aliases={style:'style',color:'color',wire:'wire',bulbs:'bulbs',bulb:'bulbs'};
+        if(Array.isArray(source)){
+          for(const row of source){
+            const group=aliases[row?.kind];const item=row?.item_key;
+            if(group && typeof item==='string' && !groups[group].includes(item))groups[group].push(item);
+          }
+        }else{
+          for(const group of Object.keys(groups)){
+            if(Array.isArray(obj[group]))groups[group]=[...new Set(obj[group].filter(v=>typeof v==='string'))];
+          }
+        }
+        return groups;
+      }
+      if(key==='credits')return {wire:Number.isSafeInteger(obj.wire)?obj.wire:0,bulb:Number.isSafeInteger(obj.bulb)?obj.bulb:0};
+      if(key==='preferences')return {santa:obj.santa!==false};
+      if(key==='tree')return {
+        style:obj.style||'classic',color:obj.color||'green',
+        garlandWire:obj.garlandWire||'gold',garlandBulbs:obj.garlandBulbs||'multi',
+        lights:obj.lights!==false,snowDepth:Number(obj.snowDepth)||0,
+        groundSnowDepth:Number(obj.groundSnowDepth)||0,
+        garlandLayout:obj.garlandLayout===null?null:(safeGarland(obj.garlandLayout)||null)
+      };
+      return source;
+    }
+    const xaGet=(key)=>xaNormalize(key,JSON.parse(get('xa-edit-'+key).value));
+    const xaPut=(key,data)=>{get('xa-edit-'+key).value=JSON.stringify(data);xaEditorDirty();};
+    const xaEl=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n;};
+    const xaInput=(value,min,max,step=1)=>{const n=document.createElement('input');n.type='number';n.min=String(min);n.max=String(max);n.step=String(step);n.value=String(value);return n;};
+    const xaSelect=(options,current)=>{
+      const n=document.createElement('select');for(const [key,title] of options){const opt=new Option(title,key);n.add(opt);}
+      n.value=current;return n;
+    };
+    const xaField=(title,control)=>{const label=xaEl('label',title);label.append(control);return label;};
+    const xaTypes=()=>Object.entries(COLORS).map(([key,v])=>[key,`${v.icon} ${v.label}`]);
+    const xaPositionOk=(placed,x,y,type)=>{
+      if(type==='star'&&Math.abs(x-100)<=9&&y>=12&&y<=30)return !placed.some(o=>Math.hypot(o.x-x,o.y-y)<15);
+      if(x<16||x>184||y<34||y>203)return false;
+      const rad=y<94?(y-30)*.67:y<145?30+(y-94)*.67:48+(y-145)*.71;
+      return Math.abs(x-100)<rad&&!placed.some(o=>Math.hypot(o.x-x,o.y-y)<15);
+    };
+    // Admin sandbox is intentionally independent of purchases/stock. The server
+    // requires persisted garland credits and ownership for non-base designs.
+    const xaSandboxGarlandDefaults=[
+      [[66,97],[100,111],[134,97]],[[51,126],[100,147],[149,126]],
+      [[39,158],[100,182],[161,158]],[[46,175],[100,198],[154,175]],
+      [[75,79],[100,93],[125,79]],[[43,143],[100,164],[157,143]]
+    ];
+    function xaSandboxGarlandChange(next,{rebalance=false}={}){
+      if(rebalance)distributeDraftBulbs(next,{rebalance:true});
+      else snapDraftBulbs(next);
+      if(!safeGarland(next))return report('Некорректное размещение гирлянды',true);
+      const t=xaGet('tree');t.garlandLayout=next;
+      if(next.wires.length)t.lights=true;
+      xaPut('tree',t);
+      const credits=xaGet('credits');
+      credits.wire=Math.max(credits.wire,next.wires.length);
+      credits.bulb=Math.max(credits.bulb,next.bulbs.length);
+      xaPut('credits',credits);
+      const owned=xaGet('owned');
+      if(next.wires.length&&!owned.wire.includes(t.garlandWire))owned.wire.push(t.garlandWire);
+      if(next.bulbs.length&&!owned.bulbs.includes(t.garlandBulbs))owned.bulbs.push(t.garlandBulbs);
+      xaPut('owned',owned);
+      xaDrawSandbox();xaDrawGarland();xaDrawOwned();
+    }
+    function xaSandboxGarlandSetup(){
+      const wire=get('xa-sandbox-wire-color'),bulb=get('xa-sandbox-bulb-color');
+      for(const [key,val] of Object.entries(GARLAND_WIRES))wire.add(new Option(val.label,key));
+      for(const [key,val] of Object.entries(GARLAND_BULBS))bulb.add(new Option(val.label,key));
+      for(const [el,key,group] of [[wire,'garlandWire','wire'],[bulb,'garlandBulbs','bulbs']]){
+        el.onchange=()=>{
+          const t=xaGet('tree');t[key]=el.value;xaPut('tree',t);
+          const owned=xaGet('owned');if(!owned[group].includes(el.value)){owned[group].push(el.value);xaPut('owned',owned);}
+          xaDrawSandbox();xaDrawOwned();xaDrawGarland();
+        };
+      }
+      get('xa-sandbox-wire-add').onclick=()=>{
+        const layout=xaGet('tree').garlandLayout||{wires:[],bulbs:[]};
+        if(layout.wires.length>=6)return report('Максимум 6 лент',true);
+        layout.wires.push({points:xaSandboxGarlandDefaults[layout.wires.length].map(p=>[...p])});
+        xaSandboxGarlandChange(layout,{rebalance:true});
+      };
+      get('xa-sandbox-bulb-add').onclick=()=>{
+        const layout=xaGet('tree').garlandLayout||{wires:[],bulbs:[]};
+        if(!layout.wires.length)return report('Сначала размести ленту',true);
+        if(layout.bulbs.length>=Math.min(64,layout.wires.length*10))return report('Все ленты заполнены',true);
+        const counts=Array(layout.wires.length).fill(0);
+        for(const b of layout.bulbs){const closest=nearestOnRibbons(layout.wires,b.x,b.y);if(closest)counts[closest.wire]++;}
+        const index=counts.indexOf(Math.min(...counts));
+        const wire=layout.wires[index];
+        const existing=layout.bulbs.filter(b=>nearestOnRibbons(layout.wires,b.x,b.y)?.wire===index).length;
+        const next=bezierAt(wire.points,(existing+1)/(existing+2));
+        layout.bulbs.push({x:Math.round(next.x*10)/10,y:Math.round(next.y*10)/10});
+        xaSandboxGarlandChange(layout,{rebalance:true});
+      };
+      get('xa-sandbox-bulb-remove').onclick=()=>{
+        const layout=xaGet('tree').garlandLayout||{wires:[],bulbs:[]};
+        if(!layout.bulbs.length)return;
+        layout.bulbs.pop();xaSandboxGarlandChange(layout);
+      };
+      get('xa-sandbox-wire-remove').onclick=()=>{
+        const layout=xaGet('tree').garlandLayout||{wires:[],bulbs:[]};
+        if(!layout.wires.length)return;
+        layout.wires.pop();xaSandboxGarlandChange(layout,{rebalance:true});
+      };
+      get('xa-sandbox-wire-clear').onclick=async()=>{
+        if(!await xmasConfirm('Снять с ёлки выбранного оператора все ленты и лампочки? Изменения вступят в силу после сохранения.'))return;
+        xaSandboxGarlandChange({wires:[],bulbs:[]});
+      };
+    }
+    let xaSandboxRaf=0;
+    function xaDrawSandbox(){
+      const holder=get('xa-sandbox-tree'),stock=get('xa-sandbox-stock');
+      if(!holder||!stock)return;
+      const pane=get('xa-editor').querySelector('[data-edit-pane="items"]');
+      if(pane?.hidden)return; // No heavy full-tree SVG generation for other admin tabs.
+      if(xaSandboxRaf)cancelAnimationFrame(xaSandboxRaf);
+      xaSandboxRaf=requestAnimationFrame(()=>{xaSandboxRaf=0;xaRenderSandboxNow();});
+    }
+    function xaRenderSandboxNow(){
+      const holder=get('xa-sandbox-tree'),stock=get('xa-sandbox-stock');
+      if(!holder||!stock||get('xa-editor').querySelector('[data-edit-pane="items"]')?.hidden)return;
+      holder.replaceChildren();stock.replaceChildren();
+      const tree=xaGet('tree'),placed=xaGet('placed'),inventory=xaGet('inventory');
+      const profile={...tree,placed,snow:true,name:get('xa-player-title').textContent};
+      const svg=fullTree(profile);
+      svg.style.width='100%';svg.style.height='auto';svg.style.maxHeight='680px';
+      svg.style.touchAction='none';svg.style.display='block';
+      const pointFromEvent=e=>{
+        const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+        const ctm=svg.getScreenCTM();if(!ctm)return null;
+        const local=pt.matrixTransform(ctm.inverse());
+        return {x:Math.round(local.x*10)/10,y:Math.round(local.y*10)/10};
+      };
+      for(let i=0;i<placed.length;i++){
+        const item=placed[i];
+        const hit=svgElement('circle',{cx:item.x,cy:item.y,r:11,fill:'transparent',stroke:'none'});
+        hit.style.cursor='grab';hit.style.pointerEvents='all';
+        hit.setAttribute('aria-label','Перетащить '+(COLORS[item.type]?.label||item.type));
+        hit.addEventListener('pointerdown',e=>{
+          e.preventDefault();hit.setPointerCapture(e.pointerId);
+          hit.style.cursor='grabbing';
+        });
+        hit.addEventListener('pointerup',e=>{
+          const point=pointFromEvent(e);hit.releasePointerCapture(e.pointerId);
+          if(!point)return;
+          const next=xaGet('placed');const others=next.filter((_,j)=>j!==i);
+          if(xaPositionOk(others,point.x,point.y,next[i].type)){
+            next[i].x=point.x;next[i].y=point.y;
+            xaPut('placed',next);xaDrawPlaced();
+          }else report('Нельзя поставить игрушку здесь: место занято или вне ёлки',true);
+          xaDrawSandbox();
+        });
+        svg.appendChild(hit);
+      }
+      // Draggable ribbon control points as in the regular garland editor.
+      const gl=tree.garlandLayout||{wires:[],bulbs:[]};
+      const handles=svgElement('g',{class:'xa-sandbox-wire-handles'});
+      gl.wires.forEach((wire,wi)=>wire.points.forEach(([x,y],pi)=>{
+        const hit=svgElement('circle',{cx:x,cy:y,r:5,fill:'#f8f4d4',stroke:'#33769a','stroke-width':1.7});
+        hit.style.pointerEvents='all';hit.style.cursor='grab';
+        hit.setAttribute('aria-label',`Лента ${wi+1}, контрольная точка ${pi+1}`);
+        hit.addEventListener('pointerdown',e=>{
+          e.preventDefault();e.stopPropagation();hit.setPointerCapture(e.pointerId);hit.style.cursor='grabbing';
+        });
+        hit.addEventListener('pointermove',e=>{
+          if(!hit.hasPointerCapture(e.pointerId))return;
+          const pt=pointFromEvent(e);if(!pt)return;
+          hit.setAttribute('cx',String(Math.max(0,Math.min(200,pt.x))));
+          hit.setAttribute('cy',String(Math.max(0,Math.min(224,pt.y))));
+        });
+        hit.addEventListener('pointerup',e=>{
+          const pt=pointFromEvent(e);
+          if(hit.hasPointerCapture(e.pointerId))hit.releasePointerCapture(e.pointerId);
+          if(!pt)return;
+          const next=xaGet('tree').garlandLayout||{wires:[],bulbs:[]};
+          if(!next.wires[wi])return;
+          next.wires[wi].points[pi]=[
+            Math.round(Math.max(0,Math.min(200,pt.x))*10)/10,
+            Math.round(Math.max(0,Math.min(224,pt.y))*10)/10
+          ];
+          xaSandboxGarlandChange(next);
+        });
+        handles.appendChild(hit);
+      }));
+      svg.appendChild(handles);
+      holder.appendChild(svg);
+      const counter=get('xa-sandbox-garland-count');
+      counter.textContent=`На ёлке: ${gl.wires.length} лент · ${gl.bulbs.length} лампочек`;
+      get('xa-sandbox-wire-color').value=tree.garlandWire;
+      get('xa-sandbox-bulb-color').value=tree.garlandBulbs;
+      const gifts=xaGet('pending');
+      const note=xaEl('div',gifts.length?`🎁 Ожидают подбора: ${gifts.length}`:'🎁 Подарков на земле нет','xa-sandbox-gifts');
+      holder.appendChild(note);
+      let total=0;
+      for(const [type,info] of Object.entries(COLORS)){
+        const n=Number(inventory[type]||0);total+=n;
+        const btn=xaEl('button',`${info.icon} ${info.label} · инв. ${n}`,'xa-stock-item');btn.type='button';
+        btn.onclick=()=>{
+          const next=xaGet('placed'),inv=xaGet('inventory');
+          if(next.length>=70){report('Ёлка заполнена — максимум 70 предметов',true);return;}
+          let point=null;
+          if(type==='star'&&xaPositionOk(next,100,19,type))point=[100,19];
+          for(let y=62;y<=197&&!point;y+=11)for(let x=34;x<=166;x+=11){if(xaPositionOk(next,x,y,type)){point=[x,y];break;}}
+          if(!point){report('На ёлке нет свободного места',true);return;}
+          next.push({id:newRequestId(),type,x:point[0],y:point[1]});if(inv[type]>0)inv[type]--;
+          xaPut('placed',next);xaPut('inventory',inv);xaDrawPlaced();xaInventoryRender();xaDrawSandbox();
+        };
+        stock.append(btn);
+      }
+      if(!total)stock.prepend(xaEl('p','В инвентаре игрушек нет — каталог всё равно доступен администратору.','xa-empty'));
+    }
+    function xaDrawPlaced(){
+      const items=xaGet('placed');const wrap=get('xa-placed-editor');wrap.replaceChildren();
+      get('xa-placed-count').textContent=`(${items.length}/70)`;
+      if(!items.length)wrap.append(xaEl('p','Пока нет украшений на ёлке','admin-muted'));
+      items.forEach((item,i)=>{
+        const row=xaEl('div',undefined,'xa-visual-row');
+        const type=xaSelect(xaTypes(),item.type);
+        type.onchange=()=>{const v=xaGet('placed');v[i].type=type.value;xaPut('placed',v);xaDrawSandbox();};
+        const x=xaInput(item.x,0,200,.1),y=xaInput(item.y,0,224,.1);
+        for(const [field,inp] of [['x',x],['y',y]])inp.onchange=()=>{
+          const v=xaGet('placed');if(inp.value.trim()&&Number.isFinite(Number(inp.value)))v[i][field]=Number(inp.value);
+          xaPut('placed',v);xaDrawSandbox();
+        };
+        const del=xaEl('button','×','xa-remove');del.type='button';del.title='Убрать в инвентарь';
+        del.onclick=()=>{const v=xaGet('placed');const [removed]=v.splice(i,1);xaPut('placed',v);const inv=xaGet('inventory');inv[removed.type]=(inv[removed.type]||0)+1;xaPut('inventory',inv);xaInventoryRender();xaDrawPlaced();xaDrawSandbox();};
+        row.append(xaField('Украшение',type),xaField('X',x),xaField('Y',y),del);wrap.append(row);
+      });
+    }
+    get('xa-placed-add').onclick=()=>{
+      const placed=xaGet('placed');if(placed.length>=70){report('На ёлке не более 70 украшений',true);return;}
+      const type='red';let point=null;
+      for(let y=62;y<=194&&!point;y+=16)for(let x=35;x<=165;x+=16)if(xaPositionOk(placed,x,y,type)){point=[x,y];break;}
+      if(!point){report('Не найдено свободное место на ёлке',true);return;}
+      placed.push({id:newRequestId(),type,x:point[0],y:point[1]});xaPut('placed',placed);xaDrawPlaced();xaDrawSandbox();
+    };
+    function xaDrawPending(){
+      const items=xaGet('pending'),wrap=get('xa-pending-editor');wrap.replaceChildren();
+      get('xa-pending-count').textContent=`(${items.length}/80)`;
+      if(!items.length)wrap.append(xaEl('p','Подарков, ожидающих подбора, нет','admin-muted'));
+      items.forEach((item,i)=>{
+        const row=xaEl('div',undefined,'xa-visual-row');
+        const type=xaSelect(xaTypes(),item.type);
+        type.onchange=()=>{const v=xaGet('pending');v[i].type=type.value;xaPut('pending',v);};
+        const id=xaEl('span',`#${item.id}`);id.style.fontSize='12px';
+        const spot=xaInput(Number.isInteger(item.spot)?item.spot:-1,-1,7);
+        spot.onchange=()=>{const v=xaGet('pending');v[i].spot=Number(spot.value);xaPut('pending',v);};
+        const del=xaEl('button','×','xa-remove');del.type='button';del.title='Удалить подарок';
+        del.onclick=()=>{const v=xaGet('pending');v.splice(i,1);xaPut('pending',v);xaDrawPending();};
+        row.append(xaField('Содержимое',type),xaField('ID',id),xaField('Место',spot),del);wrap.append(row);
+      });
+    }
+    get('xa-pending-add').onclick=()=>{
+      const v=xaGet('pending');if(v.length>=80){report('Не более 80 подарков',true);return;}
+      const next=Number(get('xa-edit-nextDropId').value);
+      if(!Number.isSafeInteger(next)||next<1){report('Проверь следующий ID подарка',true);return;}
+      v.push({id:next,type:'red',spot:-1});get('xa-edit-nextDropId').value=String(next+1);
+      xaPut('pending',v);xaDrawPending();
+    };
+    const xaOwnGroups=[['style','Виды ёлок',TREE_STYLES,'classic'],['color','Цвета ёлок',TREE_COLORS,'green'],['wire','Ленты',GARLAND_WIRES,'gold'],['bulbs','Лампочки',GARLAND_BULBS,'multi']];
+    function xaDrawStyles(){
+      if(get('xa-editor').querySelector('[data-edit-pane="advanced"]')?.hidden)return;
+      const tree=xaGet('tree');
+      for(const [kind,container,options] of [['style','xa-style-cards',TREE_STYLES],['color','xa-color-cards',TREE_COLORS]]){
+        const wrap=get(container);wrap.replaceChildren();
+        for(const [key,item] of Object.entries(options)){
+          const btn=xaEl('button',undefined,'xa-style-card');btn.type='button';
+          btn.classList.toggle('is-selected',tree[kind]===key);
+          const profile={...tree,[kind]:key,placed:xaGet('placed'),snow:false};
+          const mini=visualTree(profile);mini.style.width='100%';mini.style.height='115px';mini.style.pointerEvents='none';
+          const name=xaEl('strong',item.label);const mark=xaEl('span',tree[kind]===key?'✓ Выбрано':'Выбрать','xa-style-mark');
+          btn.append(mini,name,mark);
+          btn.onclick=()=>{
+            const t=xaGet('tree');t[kind]=key;xaPut('tree',t);
+            const owned=xaGet('owned');if(!owned[kind].includes(key)){owned[kind].push(key);xaPut('owned',owned);}
+            xaDrawStyles();xaDrawOwned();xaDrawSandbox();
+          };
+          wrap.append(btn);
+        }
+      }
+    }
+    function xaDrawOwned(){
+      const owned=xaGet('owned'),tree=xaGet('tree'),wrap=get('xa-owned-editor');if(!wrap)return;wrap.replaceChildren();
+      for(const [group,label,options,base] of xaOwnGroups){
+        const section=xaEl('div',undefined,'xa-owned-group');section.append(xaEl('strong',label));
+        for(const [key,val] of Object.entries(options)){
+          const row=xaEl('label',undefined,'xa-owned-choice');const inp=document.createElement('input');inp.type='checkbox';
+          inp.checked=key===base||owned[group].includes(key);inp.disabled=key===base;
+          inp.onchange=()=>{
+            const data=xaGet('owned');const selected=new Set(data[group]);
+            if(inp.checked)selected.add(key);else selected.delete(key);
+            data[group]=[...selected];xaPut('owned',data);
+          };
+          row.append(inp,xaEl('span',val.label+(key===base?' · базовое':'')));section.append(row);
+        }
+        wrap.append(section);
+      }
+    }
+    function xaDrawGarland(){
+      const wrap=get('xa-garland-editor');if(!wrap)return;wrap.replaceChildren();
+      const credits=xaGet('credits'),pref=xaGet('preferences'),tree=xaGet('tree');
+      for(const [key,title] of [['wire','Доступно лент'],['bulb','Доступно лампочек']]){
+        const inp=xaInput(credits[key]||0,0,1000);
+        inp.onchange=()=>{const c=xaGet('credits');c[key]=Number(inp.value);xaPut('credits',c);};
+        wrap.append(xaField(title,inp));
+      }
+      const santa=document.createElement('input');santa.type='checkbox';santa.checked=!!pref.santa;
+      santa.onchange=()=>{const p=xaGet('preferences');p.santa=santa.checked;xaPut('preferences',p);};
+      wrap.append(xaField('Санта включён',santa));
+      const layout=tree.garlandLayout||{wires:[],bulbs:[]};
+      const info=xaEl('p',`Размещено: ${layout.wires.length} лент и ${layout.bulbs.length} лампочек. Меняй расположение во вкладке «Размещение».`,'xa-visual-hint');
+      wrap.append(info);
+    }
+    function xaRenderVisual(){
+      for(const render of [xaDrawPlaced,xaDrawPending,xaDrawOwned,xaDrawGarland,xaDrawStyles,xaDrawSandbox]){
+        try{render();}catch(error){
+          console.error('[Christmas Admin] '+render.name,error);
+          const warning=get('xa-editor-warning');if(warning){warning.hidden=false;warning.textContent='Не удалось показать часть данных: '+render.name+'. Остальные разделы доступны.';}
+        }
+      }
+    }
+    xaSandboxGarlandSetup();
+    const typeSelect=get('xa-inventory-type');
+    for(const [type,info] of Object.entries(COLORS))typeSelect.add(new Option(`${info.icon} ${info.label}`,type));
+    get('xa-inventory-add').onclick=()=>{
+      const inventory=xaGet('inventory'),type=typeSelect.value;
+      if(!Object.hasOwn(COLORS,type))return;
+      inventory[type]=Math.min(100000,Number(inventory[type]||0)+1);
+      xaPut('inventory',inventory);xaInventoryRender();xaDrawSandbox();
+    };
+    get('xa-editor').addEventListener('input',e=>{
+      if(e.target?.id==='xa-edit-inventory')xaInventoryRender();
+      if(e.target?.id?.startsWith('xa-edit-'))xaEditorDirty();
+    });
+    get('xa-editor').querySelectorAll('[data-edit-tab]').forEach(btn=>btn.addEventListener('click',()=>{
+      const active=btn.dataset.editTab;
+      get('xa-editor').querySelectorAll('[data-edit-tab]').forEach(t=>t.classList.toggle('is-active',t===btn));
+      get('xa-editor').querySelectorAll('[data-edit-pane]').forEach(p=>p.hidden=p.dataset.editPane!==active);
+      if(active==='items')xaDrawSandbox();
+      if(active==='advanced')xaDrawStyles();
+    }));
     async function inspectOperator(id){
       const r=await api('/api/admin/game/operators/'+id+'/state');
       inspectedOperatorId=Number(id);
       const player=r.operator, state=r.state;
       get('xa-player-details').hidden=false;
       get('xa-player-title').textContent=`${player.name} · профиль #${player.id}`;
+      // Keep the full server inventory shape; rendering hides zero counts only.
+      state.inventory=state.inventory&&typeof state.inventory==='object'?state.inventory:{};
+      for(const type of Object.keys(COLORS))if(!Number.isSafeInteger(state.inventory[type]))state.inventory[type]=0;
       const count=Object.values(state.inventory).reduce((sum,n)=>sum+Number(n||0),0);
       const summary=get('xa-player-summary');summary.replaceChildren();
       for(const [caption,value] of [
@@ -4304,7 +4955,62 @@
         item.appendChild(amount);box.appendChild(item);
       }
       get('xa-player-placed').textContent=`Украшений на ёлке: ${state.placed.length} · Ожидают подбора: ${state.pending.length}`;
+      const put=(key,value)=>{get('xa-edit-'+key).value=String(value);};
+      for(const k of ['balance','total','purchases','progress','target','nextDropId'])put(k,state[k]);
+      for(const [key,value] of Object.entries({inventory:state.inventory,placed:state.placed,pending:state.pending,
+        tree:xaNormalize('tree',r.tree),owned:xaNormalize('owned',r.owned),credits:xaNormalize('credits',r.credits),preferences:xaNormalize('preferences',r.preferences)}))
+        put(key,JSON.stringify(value,null,2));
+      get('xa-edit-stats').textContent=`Открытий в истории: ${r.counts?.verifiedOpens ?? '—'} · Полученных голосов: ${r.counts?.votes ?? '—'}. История не изменяется.`;
+      get('xa-editor-warning').hidden=true;
+      xaInventoryRender();xaRenderVisual();xaEditorSnapshot=xaEditorValues();xaEditorDirty();
+
     }
+    get('xa-edit-reload').addEventListener('click',()=>{
+      if(inspectedOperatorId)task(()=>inspectOperator(inspectedOperatorId));
+    });
+    get('xa-edit-save').addEventListener('click',async()=>{
+      if(!inspectedOperatorId)return;
+      const operatorId=inspectedOperatorId;
+      let data;
+      try{
+        const getNum=(key)=>{
+          const el=get('xa-edit-'+key),v=Number(el.value);
+          if(!el.value.trim()||!Number.isSafeInteger(v)||v<0)throw new Error('Некорректное число: '+key);
+          return v;
+        };
+        const getJson=(key)=>JSON.parse(get('xa-edit-'+key).value);
+        data={state:{
+          balance:getNum('balance'),total:getNum('total'),purchases:getNum('purchases'),
+          progress:getNum('progress'),target:getNum('target'),nextDropId:getNum('nextDropId'),
+          inventory:getJson('inventory'),placed:getJson('placed'),pending:getJson('pending')},
+          tree:getJson('tree'),owned:getJson('owned'),credits:getJson('credits'),preferences:getJson('preferences')};
+      }catch(e){report('Ошибка редактора: '+e.message,true);return;}
+      if(!await xmasConfirm(`Применить изменения к профилю #${operatorId}? Имя и ID останутся прежними.`))return;
+      task(async()=>{
+        // The API accepts the complete game state at the request root, not {data:...}.
+        // The UI stores ownership in groups; the API requires database-style rows.
+        const ownedRows=[];
+        for(const kind of ['style','color','wire','bulbs']){
+          const serverKind=kind; // Backend TREE_GROUPS uses 'bulbs', not 'bulb'.
+          for(const item_key of data.owned[kind]||[]){
+            if((kind==='style'&&item_key==='classic')||(kind==='color'&&item_key==='green'))continue;
+            ownedRows.push({kind:serverKind,item_key});
+          }
+        }
+        const payload={
+          requestId:newRequestId(),state:data.state,tree:data.tree,
+          owned:ownedRows.filter((entry,index,all)=>{
+            const catalogs={style:TREE_STYLES,color:TREE_COLORS,wire:GARLAND_WIRES,bulbs:GARLAND_BULBS};
+            return Object.hasOwn(catalogs[entry.kind],entry.item_key)&&
+              all.findIndex(e=>e.kind===entry.kind&&e.item_key===entry.item_key)===index;
+          }),credits:data.credits,preferences:data.preferences,
+          clearVotes:false,clearOpenHistory:false
+        };
+        await api('/api/admin/game/operators/'+operatorId+'/edit','POST',payload);
+        await inspectOperator(operatorId);
+        report('✅ Изменения сохранены в PostgreSQL. Аудит записан.');
+      });
+    });
     get('xa-player-close').addEventListener('click',()=>{
       inspectedOperatorId=null;get('xa-player-details').hidden=true;
     });
@@ -4429,6 +5135,9 @@
     setInterval(()=>{if(!document.hidden)restore();},lowPower?3000:1800);
     document.addEventListener('visibilitychange',()=>{syncSnow();syncSanta();if(!document.hidden&&operatorToken){loadServerState();loadTreeShop();}});
     setInterval(()=>{if(!document.hidden&&shopOpen)loadShop();},120000);
+    // Votes update independently of frequent game-state polling.
+    setInterval(refreshMyTreeVotes,120000);
+    setTimeout(refreshMyTreeVotes,3500);
     // Server is source of truth; this also updates balance after admin grants and other sessions.
     setInterval(()=>{if(document.hidden)return;if(operatorToken)loadServerState();else autoConnect();},8000);
     setInterval(()=>{if(!document.hidden&&operatorToken&&!garlandEditor.active)loadTreeShop();},30000);
