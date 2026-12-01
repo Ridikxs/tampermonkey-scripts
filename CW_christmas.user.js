@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Chatwoot Christmas v1.0
+// @name         Chatwoot Christmas v1.0.1
 // @namespace    https://sparkmoth.com/
-// @version      1.0.0
+// @version      1.0.1
 // @description  Публичная версия: ёлка, награды, магазин, гирлянды и рейтинг операторов
 // @author       Will
 // @match        https://sparkmoth.com/*
@@ -718,7 +718,9 @@
   }
   function recordOpened(account,conversation){
     if(!operatorToken || !serverOnline)return;
-    performAction('/api/game/open',{account:Number(account),conversation:Number(conversation)})
+    const chatwootHeaders=readChatwootAuth();
+    if(!chatwootHeaders){diagnostics.last='Не найдена сессия Chatwoot';refresh();return;}
+    performAction('/api/game/open',{account:Number(account),conversation:Number(conversation),chatwootHeaders})
       .then(data=>{
         if(data?.awarded){diagnostics.opened++;diagnostics.last=`Учтён диалог #${conversation} · +${data.earned||0} леденцов`;}
         else if(data){diagnostics.last=`Диалог #${conversation} уже учтён сегодня`;}
