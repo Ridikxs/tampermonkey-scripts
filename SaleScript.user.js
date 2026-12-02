@@ -2,7 +2,7 @@
 // @name         Продажа в один клик
 // @namespace    support.sale-script
 // @author       Lex
-// @version      1.19
+// @version      1.20
 // @updateURL    https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/SaleScript.user.js
 // @downloadURL  https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/SaleScript.user.js
 // @description  Кнопка «Продажа» в чате: выбираешь бокс (АП / PreVIP / VIP) — отправляет твой текст под этот бокс с паузами, ставит метку в чате и тег бокса в Fundist. Видно, какие теги уже стоят у клиента. Тексты: ПКМ по кнопке
@@ -406,7 +406,7 @@
     for (const b of document.querySelectorAll('button')) {
       if (b === btn) continue;
       const t = b.textContent.trim();
-      if (t === 'Перевод чата' || t === 'Переведення чату' || t === 'Transfer chat') return b;
+      if (/^(Перевод чата|Перевести|Переведення чату|Перевести чат|Transfer chat|Transfer)$/i.test(t)) return b;   // після оновлення Chatwoot кнопка зветься «Перевести»
     }
     return null;
   }
