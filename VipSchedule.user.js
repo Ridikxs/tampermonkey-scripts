@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VIP-менеджеры: график
 // @namespace    billy.vip-schedule
-// @version      1.15
+// @version      1.17
 // @updateURL    https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @downloadURL  https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @description  Время по Киеву и Москве и работают ли сейчас VIP-менеджеры на каждом проекте (+ стопы «не кидать» из чата Teams, если он открыт во вкладке)
@@ -134,10 +134,14 @@
         // «все проекты» — це VIP-менеджери проєктів; Reactivation — окремі менеджери, їх зупиняє тільки «реактив…»
         // «все проекты» + ще щось («все проекты и реактив») — усі проєкти РАЗОМ із названими окремо
         if (ALL_RE.test(c)) keys = [...new Set([...keys, ...KEYS.filter((k) => k !== 'Reactivation')])];
+        // «чаты не переводить Все» / «делайте тикеты на менеджеров» — усі проєкти
+        if (!keys.length && (NEG_RE.test(c) || /делайте\s+тикет|только\s+тикет/i.test(c)) && /(^|[^а-яё])(все|всем|всех)(?=$|[^а-яё])|тикет/i.test(c)) keys = KEYS.filter((k) => k !== 'Reactivation');
         if (!keys.length) keys = carry;
         if (!keys.length) continue;
         carry = keys;
-        let neg = NEG_RE.test(c), pos = POS_RE.test(c);
+        // «отпишем / напишем, когда можно» — це обіцянка, а не дозвіл
+        const cPos = c.replace(/(отпиш|напиш|сообщ|скаж|дадим\s+знать)\S*[^.!]*?когда\s+(можно|будет\s+можно)|когда\s+можно/gi, ' ');
+        let neg = NEG_RE.test(c) || /делайте\s+тикет|только\s+тикет/i.test(c), pos = POS_RE.test(cPos);
         // і «не кидать», і «можно кидать» в одному реченні (напр. процитували старе) — правий той, що написаний пізніше
         if (neg && pos) { const ln = c.search(new RegExp(`${NEG_RE.source}(?![\\s\\S]*${NEG_RE.source})`, 'i')), lp = c.search(new RegExp(`${POS_RE.source}(?![\\s\\S]*${POS_RE.source})`, 'i')); if (lp > ln) neg = false; else pos = false; }
         if (pos && !neg) keys.forEach((k) => { delete stops[k]; clears[k] = m.at; });
