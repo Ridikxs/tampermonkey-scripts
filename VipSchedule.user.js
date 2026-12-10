@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VIP-менеджеры: график
 // @namespace    billy.vip-schedule
-// @version      1.17
+// @version      1.18
 // @updateURL    https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @downloadURL  https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @description  Время по Киеву и Москве и работают ли сейчас VIP-менеджеры на каждом проекте (+ стопы «не кидать» из чата Teams, если он открыт во вкладке)
@@ -135,6 +135,8 @@
         // «все проекты» + ще щось («все проекты и реактив») — усі проєкти РАЗОМ із названими окремо
         if (ALL_RE.test(c)) keys = [...new Set([...keys, ...KEYS.filter((k) => k !== 'Reactivation')])];
         // «чаты не переводить Все» / «делайте тикеты на менеджеров» — усі проєкти
+        // «реактив не кидайте, делайте тикеты» — «делайте тикеты» стосується того ж реактиву, а не всіх проєктів
+        if (!keys.length && carry.length && !/(^|[^а-яё])(все|всем|всех)(?=$|[^а-яё])/i.test(c)) keys = carry;
         if (!keys.length && (NEG_RE.test(c) || /делайте\s+тикет|только\s+тикет/i.test(c)) && /(^|[^а-яё])(все|всем|всех)(?=$|[^а-яё])|тикет/i.test(c)) keys = KEYS.filter((k) => k !== 'Reactivation');
         if (!keys.length) keys = carry;
         if (!keys.length) continue;
