@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VIP-менеджеры: график
 // @namespace    billy.vip-schedule
-// @version      1.18
+// @version      1.19
 // @updateURL    https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @downloadURL  https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @description  Время по Киеву и Москве и работают ли сейчас VIP-менеджеры на каждом проекте (+ стопы «не кидать» из чата Teams, если он открыт во вкладке)
@@ -23,7 +23,7 @@
   // weekday = понеділок–пʼятниця, weekend = субота–неділя
   const PROJECTS = [
     { name: 'Reactivation', weekday: ['10:00', '18:00'], weekend: ['10:00', '18:00'] },
-    { name: 'CAT',      weekday: ['08:00', '18:00'], weekend: ['08:00', '17:00'] },
+    { name: 'CAT',      weekday: ['08:00', '17:00'], weekend: ['08:00', '17:00'] },
     { name: 'GAMA',     weekday: ['09:00', '18:00'], weekend: ['09:00', '18:00'] },
     { name: 'DADDY',    weekday: ['09:00', '18:00'], weekend: ['09:00', '18:00'] },
     { name: 'KENT',     weekday: ['08:00', '17:00'], weekend: ['08:00', '17:00'] },
