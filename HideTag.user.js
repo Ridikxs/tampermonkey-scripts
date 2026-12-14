@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HideTag
 // @namespace    http://tampermonkey.net/
-// @version      3.1
+// @version      3.2
 // @description  Скрывает дополнительные теги без поломки DOM. Поддержка старых Sales_SUPP и новых Sales_Support и остальные теги. Сохраняет оригинальные цвета тегов.
 // @author       Calvin/River
 // @match        https://*.fundist.org/ru/Users/Summary*
@@ -127,7 +127,16 @@
         "Duplicate - Phone",
         "Full Restriction",
         "Streamer",
-        "Restriction_TG_BDB"
+        "Restriction_TG_BDB",
+
+        // ===== Новые теги Мэтчинг =====
+
+        "HUB_MATCHING_1",
+        "HUB_MATCHING_2",
+        "HUB_MATCHING_3",
+        "HUB_MATCHING_4",
+        "HUB_MATCHING_5",
+        "HUB_MATCHING_6"
 
     ];
 
