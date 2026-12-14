@@ -78,6 +78,11 @@
         // ===== Персональные теги =====
 
         "Danil Er_v2",
+        "Malvina_v2",
+        "Amina_v2",
+        "Daniil Bk_v2",
+        "Yuliya M_v2",
+        "Aldiyar T_v2",
         "Victoria Om_v2",
         "Alina St_v2",
         "Kirill R_v2",
@@ -100,6 +105,9 @@
         "Nekontakt_v2",
         "Piotr_v2",
         "Georgi_v2",
+        "Vusal.Na_vip",
+        "Alexey.Go_Vip",
+        "Jan.Sh_VIP",
 
         // ===== Старые SUPP (NEW v2.8) =====
 
