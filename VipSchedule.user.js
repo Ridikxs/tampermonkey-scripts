@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         VIP-менеджеры: график
 // @namespace    billy.vip-schedule
-// @version      1.19
+// @version      1.21
 // @updateURL    https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @downloadURL  https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/VipSchedule.user.js
 // @description  Время по Киеву и Москве и работают ли сейчас VIP-менеджеры на каждом проекте (+ стопы «не кидать» из чата Teams, если он открыт во вкладке)
@@ -143,7 +143,7 @@
         carry = keys;
         // «отпишем / напишем, когда можно» — це обіцянка, а не дозвіл
         const cPos = c.replace(/(отпиш|напиш|сообщ|скаж|дадим\s+знать)\S*[^.!]*?когда\s+(можно|будет\s+можно)|когда\s+можно/gi, ' ');
-        let neg = NEG_RE.test(c) || /делайте\s+тикет|только\s+тикет/i.test(c), pos = POS_RE.test(cPos);
+        let neg = NEG_RE.test(c) || /делайте\s+тикет|только\s+тикет/i.test(c), pos = POS_RE.test(cPos) && !/\?\s*$/.test(c);   // питання («можно реактив?») — не дозвіл
         // і «не кидать», і «можно кидать» в одному реченні (напр. процитували старе) — правий той, що написаний пізніше
         if (neg && pos) { const ln = c.search(new RegExp(`${NEG_RE.source}(?![\\s\\S]*${NEG_RE.source})`, 'i')), lp = c.search(new RegExp(`${POS_RE.source}(?![\\s\\S]*${POS_RE.source})`, 'i')); if (lp > ln) neg = false; else pos = false; }
         if (pos && !neg) keys.forEach((k) => { delete stops[k]; clears[k] = m.at; });
@@ -174,12 +174,30 @@
       return false;
     };
     // повідомлення: кожен <time datetime> — це час одного повідомлення; беремо найближчий блок навколо нього
+    const inSidebar = (el) => {
+      if (el.closest('[role="tree"], [role="treeitem"], [role="navigation"], [data-tid*="chat-list" i], [data-tid*="left-rail" i], [data-tid*="app-bar" i]')) return true;
+      // геометрично: усе, що повністю лівіше за заголовок чату «Менеджеры | Breaks», — це список чатів
+      if (paneLeft == null) {
+        paneLeft = 0;
+        const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const v = n.nodeValue.trim();
+          if (v.length < 60 && v.includes(TEAMS_CHAT) && n.parentElement) { const hr = n.parentElement.getBoundingClientRect(); if (hr.top < 220 && hr.left > 250) { paneLeft = hr.left - 40; break; } }
+        }
+      }
+      const r = el.getBoundingClientRect();
+      return paneLeft > 0 && r.width > 0 && r.right < paneLeft;
+    };
+    let paneLeft = null;
     const readMsgs = () => {
+      paneLeft = null;
       const out = [];
       const seen = new Set(), seenBody = new Set();
       for (const tm of document.querySelectorAll('time[datetime]')) {
         const at = Date.parse(tm.getAttribute('datetime'));
         if (!at || Date.now() - at > 36 * 3600000) continue;
+        // тільки сам чат «Breaks»: список чатів зліва (там прев'ю інших чатів зі своїм часом) — не читаємо
+        if (inSidebar(tm)) continue;
         // блок саме ЦЬОГО повідомлення: найвищий предок, у якому тільки один час (інакше текст береться з сусіднього, старішого повідомлення)
         let box = tm.closest('[data-tid="chat-pane-message"], [data-tid="chat-pane-item"]');
         if (!box || box.querySelectorAll('time[datetime]').length !== 1) {
@@ -188,6 +206,8 @@
         }
         if (!box || seen.has(box)) continue;
         seen.add(box);
+        // власні повідомлення (ти пишеш у Breaks питання / пояснення) — не стопи і не дозволи
+        if (box.closest('[class*="ChatMyMessage" i], [data-tid*="my-message" i], [class*="my-message" i]')) continue;
         const body = box.querySelector('[data-tid="chat-pane-message"] [id^="content-"], [id^="content-"], [data-tid="message-body-content"], [data-tid="message-body"]') || box;
         seenBody.add(body);
         const clone = body.cloneNode(true);
@@ -205,6 +225,8 @@
         const mm = el.id.match(/^content-(\d{12,14})$/);
         if (!mm) continue;
         const at = +mm[1];
+        if (inSidebar(el)) continue;
+        if (el.closest('[class*="ChatMyMessage" i], [data-tid*="my-message" i], [class*="my-message" i]')) continue;
         if (Date.now() - at > 36 * 3600000 || at - Date.now() > 3600000) continue;
         const clone = el.cloneNode(true);
         clone.querySelectorAll('blockquote, [data-tid*="quote" i], [class*="quote" i], [data-tid*="reaction" i], time, button').forEach((x) => x.remove());
