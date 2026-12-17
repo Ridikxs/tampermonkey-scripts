@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         HideTag
 // @namespace    http://tampermonkey.net/
-// @version      3.3
-// @description  Скрывает дополнительные теги без поломки DOM. Поддержка старых Sales_SUPP и новых Sales_Support и остальные теги. Сохраняет оригинальные цвета тегов.
+// @version      3.4
+// @description  Скрывает дополнительные теги без поломки DOM. Сохраняет оригинальные цвета тегов.
 // @author       Calvin/River
 // @match        https://*.fundist.org/ru/Users/Summary*
 // @match        https://backoffice.*.casino/ru/Users/Summary*
@@ -24,129 +24,42 @@
 (function() {
     'use strict';
 
+    // =========================================================
+    // ОСНОВНЫЕ ТЕГИ (видны всегда, даже когда теги свёрнуты)
+    // =========================================================
+
     const mainTags = [
 
-        // ===== Основные теги =====
-
-        "HighRoll",
-        "VIP",
+        "Streamer",
+        "Hubble STOP",
+        "DUYEKO STOP",
+        "Mceko Matching Stop",
+        "Advances Block",
+        "Chargeback",
+        "Vip",
         "Privip",
-        "PreVIP",
-        "Reactivation",
-        "Cheater_",
-        "VIP Cashback",
-        "SuperVIP",
-        "SuperVIP Cashback",
-        "Cheater",
-        "Bonushunter",
-        "test 1",
-        "Blocked",
+        "HighRoll",
         "don't call",
         "don't write",
-        "dont RTNDontEmail",
-
-        // ===== VIP PM =====
-
-        "VIP_DADDY_PM1",
-        "VIP_DADDY_PM2",
-
-        "VIP_R7_PM1",
-        "VIP_R7_PM4",
-        "VIP_R7_PM2",
-        "VIP_R7_PM3",
-
-        "VIP_KENT_PM1",
-        "VIP_KENT_PM2",
-        "VIP_KENT_PM3",
-
-        "VIP_ARKADA_PM1",
-
-        "VIP_Cat_PM2",
-        "VIP_Cat_PM1",
-        "VIP_Cat_PM4",
-        "VIP_Cat_PM3",
-
-        "VIP_Gama_PM1",
-        "VIP_Gama_PM2",
-        "VIP_Gama_PM3",
-        "VIP_Gama_PM4",
-        "VIP_Gama_PM5",
-
-        "VIP_Kometa_PM1",
-        "VIP_Kometa_PM2",
-
-        // ===== Персональные теги =====
-
-        "Danil Er_v2",
-        "Malvina_v2",
-        "Amina_v2",
-        "Daniil Bk_v2",
-        "Yuliya M_v2",
-        "Aldiyar T_v2",
-        "Victoria Om_v2",
-        "Alina St_v2",
-        "Kirill R_v2",
-        "Nazar_v2",
-        "Alina Ze_v2",
-        "Alina Ka_v2",
-        "Vika M_v2",
-        "Sonya P_v2",
-        "Daniela B_v2",
-        "Vlad Y_v2",
-        "Yuliana_v2",
-        "Ira S_v2",
-        "Daniil G_v2",
-        "Lubomir_v2",
-        "Amina T_v2",
-        "Vika Ko_v",
-        "Alina.M_v2",
-        "Liza Se_v2",
-        "Anna Sh_v2",
-        "Nekontakt_v2",
-        "Piotr_v2",
-        "Georgi_v2",
-        "Vusal.Na_vip",
-        "Alexey.Go_Vip",
-        "Jan.Sh_VIP",
-
-        // ===== Старые SUPP (NEW v2.8) =====
-
-        "Sales_SUPP_Other_1",
-        "Sales_SUPP_Other_2",
-        "Sales_SUPP_Other_3",
-
-        "Sales_SUPP_Previp_1",
-        "Sales_SUPP_Previp_2",
-        "Sales_SUPP_Previp_3",
-
-        "Sales_SUPP_VIP_1",
-        "Sales_SUPP_VIP_2",
-        "Sales_SUPP_VIP_3",
-
-        // ===== Новые Support (NEW v2.8) =====
-
-        "Sales_Support_Other",
-        "Sales_Support_Previp",
-        "Sales_Support_VIP",
-
-        // ===== Новые Statuses (NEW v2.9) =====
-
-        "Restriction NoDep",
-        "Duplicate - Phone",
-        "Full Restriction",
-        "Streamer",
-        "Restriction_TG_BDB",
-
-        // ===== Новые теги Мэтчинг =====
-
-        "HUB_MATCHING_1",
-        "HUB_MATCHING_2",
-        "HUB_MATCHING_3",
-        "HUB_MATCHING_4",
-        "HUB_MATCHING_5",
-        "HUB_MATCHING_6"
+        "ex-VIP",
+        "ex-HighRoll",
+        "Reactivation"
 
     ];
+
+
+    // Сравнение без учёта регистра, лишних пробелов и вида апострофа
+    // (например, "Vip" = "VIP", "don’t call" = "don't call")
+
+    function normalize(str) {
+        return str
+            .replace(/[\u2018\u2019`]/g, "'")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toLowerCase();
+    }
+
+    const mainTagsSet = new Set(mainTags.map(normalize));
 
 
     // =========================================================
@@ -303,12 +216,9 @@
             /*
              * Если тег отсутствует в основном списке,
              * отправляем его в категорию "Остальные".
-             *
-             * Все Sales_SUPP и Sales_Support из списка
-             * теперь распознаются как основные теги.
              */
 
-            if (!mainTags.includes(text)) {
+            if (!mainTagsSet.has(normalize(text))) {
 
                 tag.classList.add("ht-tag-extra");
 
