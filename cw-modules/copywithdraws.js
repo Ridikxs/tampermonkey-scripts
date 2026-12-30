@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         CopyWithdraws
 // @namespace    http://tampermonkey.net/
-// @version      2.5.1
-// @description  Утилита для копирования выводов.
+// @version      2.6.0
+// @description  Копирование выводов: по одному и несколько выбранных, в том числе завершённых.
 // @author       Calvin/River/Will
 // @match        https://www2.fundist.org/ru/Users/Summary*
 // @match        https://www7.fundist.org/ru/Users/Summary*
@@ -412,620 +412,230 @@
 
 
     // =========================================================
-    // PROCESS WITHDRAWS
+    // ТЕКСТ ДЛЯ КОПИРОВАНИЯ
+    // Одна заявка — тот же текст, что и раньше; несколько — шапка клиента один раз.
     // =========================================================
+
+    function client() {
+        const { userId, userStatus, projectName } = getUserInfoFromHeader();
+        const status = normalizeStatus(userStatus);
+        return { userId, project: status ? `${status} ${projectName}` : projectName };
+    }
+
+    function idText(w) {
+        return [
+            `ID: ${w.requestId}`,
+            `Дата: ${w.date}`,
+            `Сумма: ${w.amount}`,
+            `Платежная система: ${w.paymentSystem}`,
+            `Реквизиты: ${w.requisites}`,
+            // У завершённых заявок этой колонки нет — строку не добавляем.
+            ...(w.paymentId === null ? [] : [`ID платежа: ${w.paymentId}`])
+        ];
+    }
+
+    // 📋 — передача на ускорение (VIP)
+    function paymentText(list) {
+        const { userId, project } = client();
+        const lines = [userId, project];
+        list.forEach(w => {
+            const [id, ...rest] = idText(w);
+            lines.push('', id, '', ...rest);
+        });
+        return lines.join('\n');
+    }
+
+    // 🤖 — тикет. Разные PS идут отдельными тикетами.
+    function ticketText(list) {
+        const { userId, project } = client();
+        const groups = new Map();
+
+        list.forEach(w => {
+            const title = getPaymentSystemInfo(w.paymentSystem).psTitle;
+            if (!groups.has(title)) groups.set(title, []);
+            groups.get(title).push(w);
+        });
+
+        const details = w => [
+            `Дата: ${w.date}`,
+            `Сумма: ${w.amount}`,
+            ...(getPaymentSystemInfo(w.paymentSystem).showOriginal
+                ? [`Платежная система: ${w.paymentSystem}`] : []),
+            `Реквизиты: ${w.requisites}`
+        ];
+
+        return [...groups].map(([psTitle, items]) => [
+            `ID: ${items.map(w => w.requestId).join(', ')}`,
+            '',
+            'Выписка',
+            '',
+            `PS: ${psTitle}`,
+            '',
+            '',
+            `ID клиента: ${userId}`,
+            project,
+            '',
+            ...(items.length === 1
+                ? details(items[0])
+                : items.flatMap((w, i) => [...(i ? [''] : []), `ID: ${w.requestId}`, ...details(w)])),
+            '',
+            'Доп. информация:'
+        ].join('\n')).join('\n\n———\n\n');
+    }
+
+
+
+    // =========================================================
+    // КНОПКИ И ГАЛОЧКИ В СТРОКАХ
+    // =========================================================
+
+    const records = new WeakMap(); // галочка -> данные заявки
+
+    function button(className, text, color, title, onClick) {
+        const span = document.createElement('span');
+        span.className = className;
+        span.textContent = text;
+        span.style.color = color;
+        span.style.cursor = 'pointer';
+        span.style.fontWeight = 'bold';
+        span.title = title;
+        span.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onClick();
+        });
+        return span;
+    }
+
+    function decorate(idCell, w) {
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.className = 'myPick';
+        check.title = 'Выбрать заявку';
+        check.style.cssText = 'margin:0 6px 0 0;vertical-align:middle;cursor:pointer';
+        check.addEventListener('click', (e) => e.stopPropagation());
+        check.addEventListener('change', updateBar);
+        records.set(check, w);
+
+        idCell.textContent = '';
+        idCell.style.whiteSpace = 'nowrap';
+        idCell.append(
+            check,
+            button('myIDSpan', w.requestId, '#007bff', 'Копировать заявку',
+                () => GM_setClipboard(idText(w).join('\n').trim())),
+            button('myRobotSpan', ' 🤖', '#28a745', 'Копировать заявку (структурно)',
+                () => GM_setClipboard(ticketText([w]))),
+            button('myNormalSpan', ' 📋', '#6f42c1', 'Копировать платеж',
+                () => GM_setClipboard(paymentText([w])))
+        );
+    }
+
+    const text = (cell) => cell ? cell.textContent.trim() : '';
+    const requestIdOf = (cell) => text(cell).match(/^\d+/)?.[0] || '';
 
     function processWithdraws() {
 
-        const tableContainer =
-            document.querySelector(
-                "#LastWithdrawsContainer .table-responsive"
-            );
-
-
-        if (!tableContainer) {
-
-            return;
-        }
-
-
-        const rows =
-            tableContainer.querySelectorAll(
-                "[id^='withdraw_row_']"
-            );
-
-
-        rows.forEach(row => {
-
-
-            const idCell =
-                row.querySelector(
-                    "td.text-left"
-                );
-
-
-            const dateCell =
-                row.querySelector(
-                    "td:nth-child(2)"
-                );
-
-
-            const amountCell =
-                row.querySelector(
-                    "td:nth-child(3)"
-                );
-
-
-            const paymentSystemCell =
-                row.querySelector(
-                    "td:nth-child(4)"
-                );
-
-
-            const requisitesCell =
-                row.querySelector(
-                    "td:nth-child(5)"
-                );
-
-
-            const paymentIdCell =
-                row.querySelector(
-                    "td:nth-child(7)"
-                );
-
-
-            if (
-                !idCell ||
-                idCell.querySelector(
-                    '.myIDSpan'
-                )
-            ) {
-
-                return;
-            }
-
-
-            /*
-             * Берём только числовой ID заявки.
-             */
-
-            const requestId =
-                idCell.textContent
-                    .trim()
-                    .match(/^\d+/)
-                    ?.[0] || '';
-
-
-            const date =
-                dateCell
-                    ? dateCell.textContent.trim()
-                    : '';
-
-
-            const amount =
-                amountCell
-                    ? amountCell.textContent.trim()
-                    : '';
-
-
-            const paymentSystem =
-                paymentSystemCell
-                    ? paymentSystemCell.textContent.trim()
-                    : '';
-
-
-            const requisites =
-                requisitesCell
-                    ? requisitesCell.textContent.trim()
-                    : '';
-
-
-            const paymentId =
-                paymentIdCell
-                    ? paymentIdCell.textContent.trim()
-                    : '';
-
-
-            /*
-             * Очищаем исходную ячейку ID.
-             */
-
-            idCell.textContent = '';
-
-
-
-            // =================================================
-            // ID BUTTON
-            // =================================================
-
-            const idSpan =
-                document.createElement('span');
-
-
-            idSpan.className =
-                'myIDSpan';
-
-
-            idSpan.textContent =
-                requestId;
-
-
-            idSpan.style.color =
-                '#007bff';
-
-
-            idSpan.style.cursor =
-                'pointer';
-
-
-            idSpan.style.fontWeight =
-                'bold';
-
-
-            idSpan.title =
-                'Копировать заявку';
-
-
-            idSpan.addEventListener(
-                'click',
-                () => {
-
-                    const lines = [];
-
-
-                    lines.push(
-                        `ID: ${requestId}`
-                    );
-
-
-                    lines.push(
-                        `Дата: ${date}`
-                    );
-
-
-                    lines.push(
-                        `Сумма: ${amount}`
-                    );
-
-
-                    lines.push(
-                        `Платежная система: ${paymentSystem}`
-                    );
-
-
-                    lines.push(
-                        `Реквизиты: ${requisites}`
-                    );
-
-
-                    lines.push(
-                        `ID платежа: ${paymentId}`
-                    );
-
-
-                    GM_setClipboard(
-                        lines.join('\n').trim()
-                    );
-                }
-            );
-
-
-
-            // =================================================
-            // ROBOT BUTTON
-            // =================================================
-
-            const robotSpan =
-                document.createElement('span');
-
-
-            robotSpan.className =
-                'myRobotSpan';
-
-
-            robotSpan.textContent =
-                ' 🤖';
-
-
-            robotSpan.style.color =
-                '#28a745';
-
-
-            robotSpan.style.cursor =
-                'pointer';
-
-
-            robotSpan.style.fontWeight =
-                'bold';
-
-
-            robotSpan.title =
-                'Копировать заявку (структурно)';
-
-
-            robotSpan.addEventListener(
-                'click',
-                (e) => {
-
-                    e.stopPropagation();
-
-
-                    const {
-                        userId,
-                        userStatus,
-                        projectName
-                    } =
-                        getUserInfoFromHeader();
-
-
-                    const status =
-                        normalizeStatus(
-                            userStatus
-                        );
-
-
-                    const ps =
-                        getPaymentSystemInfo(
-                            paymentSystem
-                        );
-
-
-                    const lines = [];
-
-
-                    lines.push(
-                        `ID: ${requestId}`
-                    );
-
-
-                    lines.push('');
-
-
-                    /*
-                     * Теперь просто "Выписка"
-                     */
-
-                    lines.push(
-                        'Выписка'
-                    );
-
-
-                    lines.push('');
-
-
-                    lines.push(
-                        `PS: ${ps.psTitle}`
-                    );
-
-
-                    lines.push('');
-
-
-                    lines.push('');
-
-
-                    lines.push(
-                        `ID клиента: ${userId}`
-                    );
-
-
-                    if (status) {
-
-                        lines.push(
-                            `${status} ${projectName}`
-                        );
-
-                    } else {
-
-                        lines.push(
-                            projectName
-                        );
-                    }
-
-
-                    lines.push('');
-
-
-                    lines.push(
-                        `Дата: ${date}`
-                    );
-
-
-                    lines.push(
-                        `Сумма: ${amount}`
-                    );
-
-
-                    /*
-                     * Для Hub показываем оригинальное
-                     * название метода.
-                     *
-                     * Для Kauri / KTTT / PTTT /
-                     * Crypto не показываем повторно,
-                     * потому что полное название
-                     * уже находится в PS.
-                     */
-
-                    if (ps.showOriginal) {
-
-                        lines.push(
-                            `Платежная система: ${paymentSystem}`
-                        );
-                    }
-
-
-                    lines.push(
-                        `Реквизиты: ${requisites}`
-                    );
-
-
-                    lines.push('');
-
-
-                    lines.push(
-                        'Доп. информация:'
-                    );
-
-
-                    GM_setClipboard(
-                        lines.join('\n')
-                    );
-                }
-            );
-
-
-
-            // =================================================
-            // NORMAL COPY BUTTON
-            // =================================================
-
-            const normalSpan =
-                document.createElement('span');
-
-
-            normalSpan.className =
-                'myNormalSpan';
-
-
-            normalSpan.textContent =
-                ' 📋';
-
-
-            normalSpan.style.color =
-                '#6f42c1';
-
-
-            normalSpan.style.cursor =
-                'pointer';
-
-
-            normalSpan.style.fontWeight =
-                'bold';
-
-
-            normalSpan.title =
-                'Копировать платеж';
-
-
-            normalSpan.addEventListener(
-                'click',
-                (e) => {
-
-                    e.stopPropagation();
-
-
-                    const {
-                        userId,
-                        userStatus,
-                        projectName
-                    } =
-                        getUserInfoFromHeader();
-
-
-                    const status =
-                        normalizeStatus(
-                            userStatus
-                        );
-
-
-                    const lines = [];
-
-
-                    /*
-                     * CLIENT ID
-                     */
-
-                    lines.push(
-                        userId
-                    );
-
-
-                    /*
-                     * VIP PROJECT
-                     */
-
-                    if (status) {
-
-                        lines.push(
-                            `${status} ${projectName}`
-                        );
-
-                    } else {
-
-                        lines.push(
-                            projectName
-                        );
-                    }
-
-
-                    lines.push('');
-
-
-                    lines.push(
-                        `ID: ${requestId}`
-                    );
-
-
-                    lines.push('');
-
-
-                    lines.push(
-                        `Дата: ${date}`
-                    );
-
-
-                    lines.push(
-                        `Сумма: ${amount}`
-                    );
-
-
-                    lines.push(
-                        `Платежная система: ${paymentSystem}`
-                    );
-
-
-                    lines.push(
-                        `Реквизиты: ${requisites}`
-                    );
-
-
-                    lines.push(
-                        `ID платежа: ${paymentId}`
-                    );
-
-
-                    GM_setClipboard(
-                        lines.join('\n')
-                    );
-                }
-            );
-
-
-
-            // =================================================
-            // APPEND BUTTONS
-            // =================================================
-
-            idCell.appendChild(
-                idSpan
-            );
-
-
-            idCell.appendChild(
-                robotSpan
-            );
-
-
-            idCell.appendChild(
-                normalSpan
-            );
-
+        // Заявки в работе
+        document.querySelectorAll("#LastWithdrawsContainer .table-responsive [id^='withdraw_row_']").forEach(row => {
+            const idCell = row.querySelector('td.text-left');
+            if (!idCell || idCell.querySelector('.myIDSpan')) return;
+            const cell = (n) => text(row.querySelector(`td:nth-child(${n})`));
+            decorate(idCell, {
+                requestId: requestIdOf(idCell),
+                date: cell(2),
+                amount: cell(3),
+                paymentSystem: cell(4),
+                requisites: cell(5),
+                paymentId: cell(7)
+            });
         });
+
+        // Завершённые заявки (отклонённые и другие таблицы выводов)
+        document.querySelectorAll('table[id*="Withdraw" i] tbody tr').forEach(row => {
+            const cell = (name) => row.querySelector(`td[name="col-${name}"]`);
+            const idCell = cell('ID');
+            if (!idCell || idCell.querySelector('.myIDSpan') || !cell('Amount') || !cell('PaySystem')) return;
+            const requestId = requestIdOf(idCell);
+            if (!requestId) return;
+            decorate(idCell, {
+                requestId,
+                date: text(cell('Date')),
+                amount: text(cell('Amount')),
+                paymentSystem: text(cell('PaySystem')),
+                requisites: text(cell('Payer')),
+                paymentId: null
+            });
+        });
+
+        updateBar();
     }
 
 
 
     // =========================================================
-    // WAIT FOR TABLE
+    // ПАНЕЛЬ ВЫБРАННЫХ ЗАЯВОК
     // =========================================================
 
-    function waitForElement(
-        selector,
-        callback
-    ) {
+    let bar = null;
 
-        const interval =
-            setInterval(
-                () => {
+    const picked = () => [...document.querySelectorAll('input.myPick:checked')];
 
-                    const element =
-                        document.querySelector(
-                            selector
-                        );
+    function createBar() {
+        const node = document.createElement('div');
+        node.id = 'myPickBar';
+        node.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:100000;' +
+            'display:none;align-items:center;gap:10px;padding:10px 14px;border-radius:8px;white-space:nowrap;' +
+            'background:#263238;color:#fff;font:14px sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35)';
 
-
-                    if (element) {
-
-                        clearInterval(
-                            interval
-                        );
-
-
-                        callback(
-                            element
-                        );
-                    }
-
-                },
-                300
-            );
-    }
-
-
-
-    // =========================================================
-    // PAGE LOAD
-    // =========================================================
-
-    window.addEventListener(
-        'load',
-        () => {
-
-            waitForElement(
-                "#LastWithdrawsContainer .table-responsive",
-                () => {
-
-                    processWithdraws();
-
-                    observeBodyChanges();
-                }
-            );
-        }
-    );
-
-
-
-    // =========================================================
-    // MUTATION OBSERVER
-    // =========================================================
-
-    function observeBodyChanges() {
-
-        let timer = null;
-
-
-        const observer =
-            new MutationObserver(
-                () => {
-
-                    if (timer) {
-
-                        clearTimeout(
-                            timer
-                        );
-                    }
-
-
-                    timer =
-                        setTimeout(
-                            () => {
-
-                                processWithdraws();
-
-                            },
-                            200
-                        );
-                }
-            );
-
-
-        observer.observe(
-            document.body,
-            {
-                childList: true,
-                subtree: true
+        const count = document.createElement('b');
+        const action = (label, make) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = label;
+            b.style.cssText = 'border:0;border-radius:5px;padding:6px 12px;cursor:pointer;background:#fff;color:#222';
+            if (make) {
+                b.addEventListener('click', () => {
+                    // Порядок как на странице: сверху вниз.
+                    GM_setClipboard(make(picked().map(c => records.get(c))));
+                    b.textContent = '✓ Скопировано';
+                    setTimeout(() => { b.textContent = label; }, 1500);
+                });
             }
-        );
+            return b;
+        };
+        const clear = action('✕ Снять');
+        clear.addEventListener('click', () => {
+            picked().forEach(c => { c.checked = false; });
+            updateBar();
+        });
+
+        node.append(count, action('🤖 Для тикета', ticketText), action('📋 На ускорение', paymentText), clear);
+        document.body.appendChild(node);
+        return node;
     }
+
+    function updateBar() {
+        const n = picked().length;
+        if (!bar && !n) return;
+        bar = bar || createBar();
+        const label = `Выбрано: ${n}`;
+        const count = bar.querySelector('b');
+        if (count.textContent !== label) count.textContent = label;
+        bar.style.display = n ? 'flex' : 'none';
+    }
+
+
+
+    // =========================================================
+    // ЗАПУСК И ОБНОВЛЕНИЕ ТАБЛИЦ
+    // =========================================================
+
+    let timer = null;
+
+    new MutationObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(processWithdraws, 200);
+    }).observe(document.body, { childList: true, subtree: true });
+
+    processWithdraws();
 
 })();
