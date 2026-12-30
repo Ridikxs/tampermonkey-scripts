@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Copydep
 // @namespace    http://tampermonkey.net/
-// @version      2.2.1
+// @version      2.2.2
 // @description  Утилита для копирования данных клиента из шапки.
 // @author       Calvin
 // @match        https://www2.fundist.org/ru/Users/Summary*
@@ -16,7 +16,7 @@
 // @match        https://backoffice.kometa.casino/ru/Users/Summary*
 // @match        https://www9.fundist.org/ru/Users/Summary*
 // @match        https://backoffice.arkada.casino/ru/Users/Summary*
-// @match        https://cc.boadmin.org/ru/Users/Summary*
+// @match        https://ct.boadmin.org/ru/Users/Summary*
 // @match        https://gm.boadmin.org/ru/Users/Summary*
 // @match        https://dy.boadmin.org/ru/Users/Summary*
 // @match        https://mr.boadmin.org/ru/Users/Summary*
