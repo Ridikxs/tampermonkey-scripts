@@ -2,7 +2,7 @@
 // @name         Продажа в один клик
 // @namespace    support.sale-script
 // @author       Lex
-// @version      1.20.1
+// @version      1.20.2
 // @updateURL    https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/SaleScript.user.js
 // @downloadURL  https://raw.githubusercontent.com/Ridikxs/tampermonkey-scripts/main/SaleScript.user.js
 // @description  Кнопка «Продажа» в чате: выбираешь бокс (АП / PreVIP / VIP) — отправляет твой текст под этот бокс с паузами, ставит метку в чате и тег бокса в Fundist. Видно, какие теги уже стоят у клиента. Тексты: ПКМ по кнопке
@@ -260,7 +260,7 @@
   // запасний спосіб: проєкт за посиланням на клієнта у Fundist (ct.boadmin.org → CAT, kn → KENT…)
   function scriptBySub(c) {
     const s = (c && c.meta && c.meta.sender) || {};
-    const url = String((s.custom_attributes && s.custom_attributes.userId) || '');
+    const url = String((s.custom_attributes && s.custom_attributes.userId) || '').replace(/\/\/cc\.boadmin\.org/i, '//ct.boadmin.org');
     const m = url.match(/https?:\/\/([a-z]{2})\.boadmin\.org/i);
     if (!m) return null;
     const proj = Object.keys(PROJECT_SUBDOMAIN).find((p) => PROJECT_SUBDOMAIN[p] === m[1].toLowerCase());
@@ -545,7 +545,7 @@
     const val = raw ? String(raw[1]) : '';
     let sub = null, id = null;
     const mm = val.match(/https?:\/\/([a-z0-9-]+)\.boadmin\.org\/[^\s]*?Summary\/(\d+)/i);
-    if (mm) { sub = mm[1].toLowerCase(); id = mm[2]; }
+    if (mm) { sub = mm[1].toLowerCase(); if (sub === 'cc') sub = 'ct'; id = mm[2]; }
     else {
       const n = String(inbox || '').toLowerCase();
       const proj = Object.keys(PROJECT_SUBDOMAIN).find((p) => new RegExp(`(^|[^a-z0-9])${p}([^a-z0-9]|$)`).test(n));
