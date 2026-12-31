@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Chatwoot: мягкая тёмная тема
 // @namespace    cw-platform
-// @version      1.0.0
-// @description  Тёмная тема Chatwoot в одном стиле с бэкофисом, с кнопкой переключения.
+// @version      1.1.0
+// @description  Тёмная тема Chatwoot в одном стиле с бэкофисом, с кнопкой переключения и зелёными галочками «прочитано».
 // @match        https://sparkmoth.com/*
 // @match        https://hd.sparkmoth.com/*
 // @match        https://blueripple.xyz/*
@@ -64,6 +64,9 @@
         --border-weak: 48 40 78;
     }
     html.cw-dark body.dark img:not([src*="emoji"]) { filter: brightness(.92); }
+    /* Галочки «прочитано»: зелёные в обеих темах */
+    body [class*="i-lucide-check-check"][class*="text-[#7EB6FF]"] { color: #16964a !important; }
+    body.dark [class*="i-lucide-check-check"][class*="text-[#7EB6FF]"] { color: #4ade80 !important; }
     #cw-theme-toggle { position: fixed; right: 0; top: 50%; z-index: 2147483000; width: 24px; height: 36px;
         border-radius: 8px 0 0 8px; border: 1px solid #6b7482; border-right: 0; background: #262b33;
         color: #fff; font-size: 13px; cursor: pointer; opacity: .45; padding: 0; }
