@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         TagChat
 // @namespace    http://tampermonkey.net/
-// @version      2.8.0
+// @version      2.8.1
 // @description  Мгновенный парсинг проектов. Яркие адаптивные бейджи для светлой и тёмной темы.
 // @author       Calvin
 // @match        https://sparkmoth.com/*
@@ -536,13 +536,30 @@
     const apiPlayers = new Map();   // id разговора -> атрибуты игрока
     const apiAsked = new Map();     // id разговора -> время запроса
 
-    // Карточка списка хранит разговор в Vue-компоненте: данные есть сразу, без запросов.
-    function cardConversation(card) {
-        let node = card.__vueParentComponent;
-        for (let i = 0; node && i < 4; i++, node = node.parent) {
-            if (node.props?.chat?.meta) return node.props.chat;
+    // Какой разговор нарисован в какой карточке: обходим дерево Vue от корня.
+    // (Ссылки на элементах вроде __vueParentComponent в боевой сборке Vue нет.)
+    function cardConversations() {
+        const map = new Map();
+        const root = [...document.querySelectorAll('#app, body > div')]
+            .find(el => el._vnode)?._vnode;
+        const stack = root ? [root] : [];
+        while (stack.length) {
+            const vnode = stack.pop();
+            const component = vnode.component;
+            if (component) {
+                const chat = component.props?.chat;
+                const el = component.subTree?.el;
+                if (chat?.meta && el) map.set(el, chat);
+                if (component.subTree) stack.push(component.subTree);
+            }
+            if (vnode.suspense?.activeBranch) stack.push(vnode.suspense.activeBranch);
+            if (Array.isArray(vnode.children)) {
+                for (const child of vnode.children) {
+                    if (child && typeof child === 'object') stack.push(child);
+                }
+            }
         }
-        return null;
+        return map;
     }
 
     // Запасной путь для открытого разговора: запрос к API Chatwoot.
@@ -574,8 +591,8 @@
         } catch (e) {}
     }
 
-    function playerGroups(card) {
-        let attrs = cardConversation(card)?.meta?.sender?.custom_attributes;
+    function playerGroups(card, conversations) {
+        let attrs = conversations.get(card)?.meta?.sender?.custom_attributes;
         if (!attrs && card.classList.contains('active')) {
             const id = location.pathname.match(/\/conversations\/(\d+)/)?.[1];
             attrs = apiPlayers.get(id);
@@ -693,6 +710,8 @@
         const chatItems =
             document.querySelectorAll('.conversation');
 
+        const conversations = cardConversations();
+
         chatItems.forEach(chat => {
 
             const nameEl =
@@ -782,7 +801,7 @@
 
 
             // Один бейдж на группу. VIP старше PriVIP.
-            const names = [dStat, ...playerGroups(chat), ...(cached.tags || [])]
+            const names = [dStat, ...playerGroups(chat, conversations), ...(cached.tags || [])]
                 .filter(Boolean)
                 .map(t => /^(privip|previp)$/i.test(t) ? 'PriVIP'
                     : /^vip$/i.test(t) ? 'VIP'
