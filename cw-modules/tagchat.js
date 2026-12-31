@@ -2,7 +2,7 @@
 // ==UserScript==
 // @name         TagChat
 // @namespace    http://tampermonkey.net/
-// @version      2.8.1
+// @version      2.9.0
 // @description  Мгновенный парсинг проектов. Яркие адаптивные бейджи для светлой и тёмной темы.
 // @author       Calvin
 // @match        https://sparkmoth.com/*
@@ -466,7 +466,7 @@
             .tagchat-privip::before { content: '◆'; }
             .tagchat-reactivation::before { content: '↻'; font-size: 11px; }
 
-        `;
+        ` + projectStyles();
 
         document.head.appendChild(style);
     }
@@ -649,6 +649,39 @@
 
 
     // =========================================================
+    // PROJECT COLORS
+    // =========================================================
+
+    // [класс, как узнать по названию, фон, цвет текста] — цвета со значков проектов
+    const PROJECT_COLORS = [
+        ['cat', /cat/i, '#ff00ff', '#fff'],
+        ['gama', /gama/i, 'linear-gradient(90deg, #ff7a00 0 5px, #735cfc 5px)', '#fff'],
+        ['daddy', /daddy/i, '#8108e0', '#fff'],
+        ['kent', /kent/i, '#ff0068', '#fff'],
+        ['r7', /(^|[^a-z0-9])[rр]7/i, '#ffd600', '#2b2300'],
+        ['kometa', /kometa|комета/i, '#81a8ff', '#0b1a3d'],
+        ['arkada', /arkada|аркада/i, '#1fa9f5', '#04263a']
+    ];
+
+    function getProjectClass(name) {
+        const found = PROJECT_COLORS.find(p => p[1].test(name));
+        return found ? `tagchat-project tagchat-p-${found[0]}` : 'tagchat-project';
+    }
+
+    function projectStyles() {
+        return PROJECT_COLORS.map(([key, , background, color]) => `
+            .custom-badges-wrapper .tagchat-badge.tagchat-p-${key} {
+                background: ${background};
+                border-color: transparent !important;
+                color: ${color};
+                text-shadow: ${color === '#fff' ? '0 1px 1px rgba(0,0,0,.35)' : 'none'};
+                ${key === 'gama' ? 'padding-left: 10px;' : ''}
+            }`).join('');
+    }
+
+
+
+    // =========================================================
     // TAG CLASS
     // =========================================================
 
@@ -812,7 +845,7 @@
             let html = '';
 
             if (dProj) {
-                html += `<span class="tagchat-badge tagchat-project">${escapeHTML(dProj)}</span>`;
+                html += `<span class="tagchat-badge ${getProjectClass(dProj)}">${escapeHTML(dProj)}</span>`;
             }
 
             badges.forEach(t => {
