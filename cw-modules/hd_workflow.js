@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HelpDesk Workflow — Payment & Private Note
 // @namespace    http://tampermonkey.net/
-// @version      2.6.0
+// @version      2.7.0
 // @description  Payment по проекту Chatwoot, исправление MouseEvent для Tampermonkey, выбор Payment, авторазмер заметки.
 // @author       Will
 // @match        https://sparkmoth.com/*
@@ -19,7 +19,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '2.6.0';
+    const VERSION = '2.7.0';
     const PANEL_CLASS = 'hdw-team-panel';
     const NOTE_CLASS = 'hdw-note-resize';
     const STORAGE_PREFIX = 'hdw-2-context:';
@@ -41,13 +41,13 @@
     ]);
 
     const PROJECTS = [
-        { name: 'Cat', payment: 'Cat Payment', vip: 'VIP Cat Payment' },
-        { name: 'R7', payment: 'R7 Payment', vip: 'R7 Payment VIP' },
-        { name: 'Kent', payment: 'Kent Payment', vip: 'Kent Payment VIP' },
+        { name: 'Cat', payment: 'Cat Payment', vip: 'VIP Cat Payment', group: 'Catcasino VIP' },
+        { name: 'R7', payment: 'R7 Payment', vip: 'R7 Payment VIP', group: 'R7 VIP' },
+        { name: 'Kent', payment: 'Kent Payment', vip: 'Kent Payment VIP', group: 'Kent VIP' },
         { name: 'Arkada', payment: 'Arkada Payment', vip: 'Arkada Payment VIP' },
-        { name: 'Kometa', payment: 'Kometa Payment', vip: 'Kometa Payment VIP' },
-        { name: 'Gama', payment: 'Gama Payment', vip: 'VIP Gama Payment' },
-        { name: 'Daddy', payment: 'Daddy Payment', vip: 'Daddy Payment VIP' }
+        { name: 'Kometa', payment: 'Kometa Payment', vip: 'Kometa Payment VIP', group: 'Kometa VIP' },
+        { name: 'Gama', payment: 'Gama Payment', vip: 'VIP Gama Payment', group: 'Gama VIP' },
+        { name: 'Daddy', payment: 'Daddy Payment', vip: 'Daddy Payment VIP', group: 'Daddy VIP' }
     ]; // Mers специально исключён.
 
     const projectMap = new Map(PROJECTS.map(p => [p.name.toLowerCase(), p]));
@@ -113,7 +113,7 @@
             border:1px solid var(--border-strong,#cbd5e1);
         }
         .${PANEL_CLASS} .hdw-grid {
-            display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:3px;
+            display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:3px;
         }
         .${PANEL_CLASS} .hdw-project {
             min-width:0;display:grid;grid-template-columns:minmax(44px,.8fr) minmax(0,2fr);
@@ -123,6 +123,7 @@
         }
         .${PANEL_CLASS} .hdw-project-name {font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .${PANEL_CLASS} .hdw-actions {display:grid;grid-template-columns:1fr 1fr;gap:3px;min-width:0}
+        .${PANEL_CLASS} .hdw-actions button {white-space:nowrap}
         .${PANEL_CLASS} .hdw-actions button {min-width:0;padding:4px 1px}
         textarea.${NOTE_CLASS} {
             display:block !important;width:100% !important;min-height:${NOTE_MIN}px !important;
@@ -693,13 +694,13 @@
     }
 
     // Название команды Reactivation берём из самих подсказок HelpDesk.
-    function reactivationOptions(input) {
+    function teamOptions(input, keyword) {
         const field = input.getBoundingClientRect();
         const found = new Map();
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         let node;
         while ((node = walker.nextNode())) {
-            if (!norm(node.nodeValue).includes(REACT)) continue;
+            if (!norm(node.nodeValue).includes(keyword)) continue;
             const item = optionForNode(node);
             if (!item || item.contains(input) || !isRendered(item) || item.closest('textarea,label')) continue;
             const text = String(item.textContent).replace(/\s+/g, ' ').trim();
@@ -712,32 +713,38 @@
         return [...found.values()];
     }
 
-    async function chooseReactivation(panel, input, project, expectedContext = null) {
+    // Точное название команды берём из подсказок: своего проекта, иначе общее.
+    async function chooseFound(panel, input, search, project, tier, expectedContext = null) {
         if (!panel.isConnected || !input.isConnected) return;
-        const token = Symbol('find-reactivation');
+        const token = Symbol('find-team');
         pendingSelections.set(panel, token);
-        status(panel, 'Ищу команду Reactivation…');
+        status(panel, `Ищу команду ${search}…`);
         input.focus();
-        searchInput(input, 'Reactivation');
+        searchInput(input, search);
         let options = [];
         for (let i = 0; i < 20; i++) {
             await wait(80);
             if (!panel.isConnected || pendingSelections.get(panel) !== token) return;
-            options = reactivationOptions(input);
+            options = teamOptions(input, norm(search));
             if (options.length && i >= 4) break;
         }
         const own = project ? options.filter(x => norm(x).includes(norm(project))) : [];
-        // Команда своего проекта, иначе общая (без названий проектов).
         const common = options.filter(x => !PROJECTS.some(p => norm(x).includes(norm(p.name))));
         const match = own.length ? own : common;
         if (match.length !== 1) {
+            const priority = tier === 'vip' ? 'Срочный' : 'Высокий';
             status(panel, options.length
-                ? `Выбери команду вручную из списка: ${options.join(', ')}. Приоритет станет «Срочный».`
-                : 'Команда Reactivation не появилась в подсказках. Выбери вручную.', 'error');
+                ? `Выбери команду вручную из списка: ${options.join(', ')}. Приоритет станет «${priority}».`
+                : `Команда ${search} не появилась в подсказках. Выбери вручную.`, 'error');
             return;
         }
-        await chooseTeam(panel, input, match[0], 'vip', expectedContext);
+        await chooseTeam(panel, input, match[0], tier, expectedContext);
     }
+
+    const chooseReactivation = (panel, input, project, key) =>
+        chooseFound(panel, input, 'Reactivation', project, 'vip', key);
+    const choosePrivip = (panel, input, project, tier, key) =>
+        chooseFound(panel, input, 'PriVip', project, tier, key);
 
     // Also handle a REAL human click on a HelpDesk autocomplete option.
     // This is a safe fallback if the user has to pick the displayed option
@@ -752,22 +759,27 @@
             'input[type="text"],input[type="search"],input:not([type])')?.field;
         if (!teamField || !form.contains(event.target)) return;
 
-        const names = PROJECTS.flatMap(p => [p.payment, p.vip]);
+        const names = PROJECTS.flatMap(p => [p.payment, p.vip, p.group].filter(Boolean));
         let node = event.target;
         let selectedName = null;
         for (let i = 0; i < 4 && node && node !== form; i++, node = node.parentElement) {
             selectedName = names.find(n => norm(n) === norm(node.textContent));
             if (selectedName) break;
             const text = String(node.textContent).replace(/\s+/g, ' ').trim();
-            if (text.length <= 60 && norm(text).includes(REACT)) { selectedName = text; break; }
+            if (text.length <= 60 && (norm(text).includes(REACT) || /call ?center.*pri ?vip/.test(norm(text)))) {
+                selectedName = text; break;
+            }
         }
         if (!selectedName) return;
-        const reactTeam = norm(selectedName).includes(REACT);
+        // Для этих команд приоритет задаёт сама команда.
+        const ownTier = norm(selectedName).includes(REACT) ||
+            PROJECTS.some(p => p.group && norm(p.group) === norm(selectedName)) ? 'vip'
+            : /pri ?vip/.test(norm(selectedName)) ? 'privip' : '';
 
         const ctx = getContext();
         let tier = '';
-        if (reactTeam) {
-            tier = 'vip'; // Reactivation — всегда «Срочный»
+        if (ownTier) {
+            tier = ctx?.react ? 'vip' : ownTier;
         } else if (ctx) {
             const project = projectMap.get(norm(ctx.project));
             const required = ctx.tier === 'regular' ? project?.payment : project?.vip;
@@ -784,7 +796,7 @@
         manualSelectTimer = setTimeout(() => {
             if (!teamField.isConnected || getHelpdeskId() !== conversationId ||
                 norm(teamField.value) !== norm(selectedName)) return;
-            if (ctx && !reactTeam) {
+            if (ctx && !ownTier) {
                 const fresh = getContext();
                 if (!fresh || fresh.id !== ctx.id || fresh.tier !== ctx.tier ||
                     fresh.project !== ctx.project) return;
@@ -827,6 +839,9 @@
         react.dataset.role = 'react';
         react.dataset.team = REACT;
         react.hidden = true;
+        const group = makeButton('VIP', 'hdw-vip', '', () => {});
+        group.dataset.role = 'group';
+        group.hidden = true;
         const hint = document.createElement('span');
         hint.className = 'hdw-hint';
         hint.dataset.role = 'hint';
@@ -836,7 +851,7 @@
             toggle.textContent = panel._manualOpen ? 'Скрыть' : 'Выбрать вручную';
         });
         toggle.dataset.role = 'toggle';
-        top.append(title, badge, react, suggested, hint, toggle);
+        top.append(title, badge, react, group, suggested, hint, toggle);
 
         const manual = document.createElement('div');
         manual.className = 'hdw-manual';
@@ -865,7 +880,10 @@
             actions.className = 'hdw-actions';
             actions.append(
                 makeButton('Payment', '', p.payment, () => chooseTeam(panel, input, p.payment, 'regular')),
-                makeButton('VIP', 'hdw-vip', p.vip, () => chooseTeam(panel, input, p.vip, tierChoice.value))
+                makeButton('Pay VIP', 'hdw-vip', p.vip, () => chooseTeam(panel, input, p.vip, tierChoice.value)),
+                ...(p.group ? [makeButton('VIP', 'hdw-vip', p.group, () => chooseTeam(panel, input, p.group, 'vip'))] : []),
+                makeButton('PriVip', '', `Call Center PriVip (${p.name})`,
+                    () => choosePrivip(panel, input, p.name, 'privip'))
             );
             row.append(name, actions);
             grid.append(row);
@@ -898,6 +916,18 @@
         react.onclick = !ctx?.react ? null : e => {
             e.preventDefault(); e.stopPropagation();
             chooseReactivation(panel, input, ctx.project, key);
+        };
+        const group = panel.querySelector('[data-role="group"]');
+        const groupName = ctx?.tier === 'vip' ? projectMap.get(norm(ctx.project))?.group
+            : ctx?.tier === 'privip' ? `Call Center PriVip (${ctx.project})` : '';
+        group.hidden = !groupName;
+        group.textContent = groupName || '';
+        group.dataset.team = groupName || '';
+        group.onclick = !groupName ? null : e => {
+            e.preventDefault(); e.stopPropagation();
+            const tier = ctx.react ? 'vip' : ctx.tier;
+            if (ctx.tier === 'privip') choosePrivip(panel, input, ctx.project, tier, key);
+            else chooseTeam(panel, input, groupName, tier, key);
         };
         status(panel, '');
         if (ctx) {
