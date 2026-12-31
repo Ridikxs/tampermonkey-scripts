@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         HelpDesk Workflow — Payment & Private Note
 // @namespace    http://tampermonkey.net/
-// @version      2.7.0
+// @version      2.7.1
 // @description  Payment по проекту Chatwoot, исправление MouseEvent для Tampermonkey, выбор Payment, авторазмер заметки.
 // @author       Will
 // @match        https://sparkmoth.com/*
@@ -19,7 +19,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '2.7.0';
+    const VERSION = '2.7.1';
     const PANEL_CLASS = 'hdw-team-panel';
     const NOTE_CLASS = 'hdw-note-resize';
     const STORAGE_PREFIX = 'hdw-2-context:';
@@ -782,7 +782,7 @@
             tier = ctx?.react ? 'vip' : ownTier;
         } else if (ctx) {
             const project = projectMap.get(norm(ctx.project));
-            const required = ctx.tier === 'regular' ? project?.payment : project?.vip;
+            const required = ctx.tier === 'vip' ? project?.vip : project?.payment;
             if (selectedName !== required) return;
             tier = ctx.react ? 'vip' : ctx.tier;
         } else {
@@ -932,7 +932,7 @@
         status(panel, '');
         if (ctx) {
             const project = projectMap.get(norm(ctx.project));
-            const vip = ctx.tier !== 'regular';
+            const vip = ctx.tier === 'vip';
             const team = vip ? project.vip : project.payment;
             const tierLabel = ctx.tier === 'vip' ? 'VIP' : ctx.tier === 'privip' ? 'PriVIP' : 'Regular';
             badge.textContent = `${project.name} · ${tierLabel}${ctx.react ? ' · Reactivation' : ''}`;
